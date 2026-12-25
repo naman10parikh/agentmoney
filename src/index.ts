@@ -5,7 +5,8 @@ import chalk from "chalk";
 import { CostTracker } from "./tracker.js";
 import { createProxy } from "./proxy.js";
 import { printDashboard, printSummary, printJson } from "./reporter.js";
-import { logCall, writeReport, writeMarkdownReport } from "./logger.js";
+import { logCall, reportDates, writeReport, writeMarkdownReport } from "./logger.js";
+import { hasLoggedCalls } from "./logger.js";
 import { calculateCost, detectProvider, listModels } from "./pricing.js";
 import { adminKeyFromEnv, fetchAnthropicUsage, printUsageReport } from "./anthropic-usage.js";
 import { search as memorySearch } from "./memory-search.js";
@@ -27,6 +28,10 @@ const toInt = (value: string): number => {
   return parseInt(value, 10);
 };
 
+// parseFloat reads "0,50" as 0 and "1,000" as 1, so anything but a plain amount is NaN, which the command refuses.
+const toUsd = (value: string): number =>
+  /^(\d+(\.\d*)?|\.\d+)$/.test(value.trim()) ? parseFloat(value) : NaN;
+
 program
   .name("agentmoney")
   .description("Track what your AI agents actually spend.")
@@ -41,7 +46,7 @@ program
   .option(
     "--alert <amount>",
     "Alert when session cost exceeds this (USD)",
-    parseFloat,
+    toUsd,
   )
   .action(async (opts) => {
     if (Number.isNaN(opts.alert)) {
@@ -60,7 +65,8 @@ program
     const tracker = new CostTracker(alerts);
     tracker.startSession();
 
-    const app = createProxy(tracker, opts.target, parseInt(opts.port));
+    // Each request path starts with a slash, so the target must not end with one.
+    const app = createProxy(tracker, opts.target.replace(/\/+$/, ""), parseInt(opts.port));
 
     // Log every call
     const origRecord = tracker.recordCall.bind(tracker);
@@ -104,9 +110,11 @@ program
     const shutdown = () => {
       console.log();
       printSummary(tracker);
-      const jsonPath = writeReport(tracker);
-      const mdPath = writeMarkdownReport(tracker);
-      console.log(chalk.dim(`Reports: ${jsonPath}, ${mdPath}`));
+      const paths = reportDates(tracker).flatMap((date) => [
+        writeReport(tracker, date),
+        writeMarkdownReport(tracker, date),
+      ]);
+      console.log(chalk.dim(`Reports: ${paths.join(", ")}`));
       process.exit(0);
     };
 
@@ -282,9 +290,14 @@ program
     console.log("\n");
     printSummary(tracker);
 
-    const jsonPath = writeReport(tracker);
-    const mdPath = writeMarkdownReport(tracker);
-    console.log(chalk.dim(`Reports saved: ${jsonPath}, ${mdPath}`));
+    // The demo's spend is made up, so it must not go into a report of real calls.
+    if (hasLoggedCalls(new Date().toISOString().slice(0, 10))) {
+      console.log(chalk.dim("Reports not saved: today's report is for the real calls logged here, and this spend is simulated."));
+    } else {
+      const jsonPath = writeReport(tracker);
+      const mdPath = writeMarkdownReport(tracker);
+      console.log(chalk.dim(`Reports saved: ${jsonPath}, ${mdPath}`));
+    }
     console.log();
   });
 

@@ -10,8 +10,11 @@ function parseAnthropicResponse(body: Record<string, unknown>): {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  cacheWrite1hTokens?: number;
 } | null {
-  const usage = body.usage as Record<string, number> | undefined;
+  const usage = body.usage as
+    | (Record<string, number> & { cache_creation?: unknown })
+    | undefined;
   if (!usage) return null;
 
   return {
@@ -20,6 +23,10 @@ function parseAnthropicResponse(body: Record<string, unknown>): {
     outputTokens: usage.output_tokens ?? 0,
     cacheReadTokens: usage.cache_read_input_tokens ?? 0,
     cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+    // The part of the cache writes kept for one hour, which costs more.
+    cacheWrite1hTokens:
+      (usage.cache_creation as unknown as { ephemeral_1h_input_tokens?: number } | null | undefined)
+        ?.ephemeral_1h_input_tokens ?? 0,
   };
 }
 
@@ -106,6 +113,8 @@ export function createProxy(
   port: number,
 ): express.Express {
   const app = express();
+  // Ids of the replies already priced, so reading one back is not charged again.
+  const pricedIds = new Set<string>();
   // Keep every body as the bytes the app sent, whatever its type: a file upload must reach the provider unchanged.
   app.use(express.raw({ type: () => true, limit: "50mb" }));
 
@@ -146,13 +155,17 @@ export function createProxy(
     // req.path leaves out the query string, which carries paging cursors and filters.
     const queryAt = req.url.indexOf("?");
     const query = queryAt === -1 ? "" : req.url.slice(queryAt);
-    const url = `${targetUrl}${req.path}${query}`;
+    const url = `${targetUrl.replace(/\/+$/, "")}${req.path}${query}`;
     const startTime = Date.now();
 
     try {
       const headers: Record<string, string> = {};
       for (const [key, value] of Object.entries(req.headers)) {
         if (key === "host" || key === "content-length") continue;
+        // These are about the app's connection to this proxy, and fetch refuses to send them.
+        if (["connection", "keep-alive", "upgrade", "expect"].includes(key)) continue;
+        // fetch unpacks the reply, so let it ask only for the codings it knows, not for the ones the app knows.
+        if (key === "accept-encoding") continue;
         // The body was read whole and unzipped above, so these no longer describe it.
         if (key === "transfer-encoding" || key === "content-encoding") continue;
         if (typeof value === "string") headers[key] = value;
@@ -185,6 +198,11 @@ export function createProxy(
         res.status(upstream.status);
         res.flushHeaders();
         const reader = upstream.body.getReader();
+        // An app that hangs up wants the reply stopped, so stop the provider too, or it generates (and bills) the rest.
+        // The read below then ends, and what arrived is still priced.
+        const stop = (): void => void reader.cancel().catch(() => {});
+        if (res.destroyed) stop();
+        else res.on("close", stop);
         const decoder = new TextDecoder();
         for (;;) {
           const { done, value } = await reader.read();
@@ -202,11 +220,15 @@ export function createProxy(
 
       // Try to parse and record usage
       try {
-        const usage = streamed
-          ? parseStreamedResponse(responseBody)
-          : parseUsage(JSON.parse(responseBody) as Record<string, unknown>);
+        const reply = streamed ? null : (JSON.parse(responseBody) as Record<string, unknown>);
+        const usage = reply ? parseUsage(reply) : parseStreamedResponse(responseBody);
+        // A GET of a stored reply (/v1/responses/{id}) repeats the usage of a call that may be priced already. The first
+        // GET of a background reply is still priced: its POST carried no usage.
+        const id = reply ? reply.id : /"id":\s*"([^"]+)"/.exec(responseBody)?.[1];
+        const repeated = req.method === "GET" && typeof id === "string" && pricedIds.has(id);
+        if (usage && typeof id === "string" && usage.inputTokens + usage.outputTokens > 0) pricedIds.add(id);
 
-        if (usage) {
+        if (usage && !repeated) {
           tracker.recordCall({
             ...usage,
             durationMs,

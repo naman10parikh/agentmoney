@@ -89,8 +89,9 @@ export async function runPricingInSandbox(
       exitCode: res.exitCode,
       totalCost: parsed.totalCost,
       calls: parsed.calls.map((c) => ({
-        model: c.model,
-        provider: detectProvider(c.model),
+        // The log is untrusted: an entry can lack a model, or carry one that is not text.
+        model: String(c.model ?? "unknown"),
+        provider: detectProvider(String(c.model ?? "unknown")),
         totalCost: c.totalCost,
       })),
       stdout: res.stdout,
@@ -111,7 +112,7 @@ export function priceOnHost(calls: SandboxCallInput[]): number {
     return (
       sum +
       calculateCost(
-        c.model,
+        String(c.model ?? "unknown"),
         c.inputTokens,
         c.outputTokens,
         c.cacheReadTokens ?? 0,

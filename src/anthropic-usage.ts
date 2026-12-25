@@ -5,6 +5,7 @@ import { calculateCost } from "./pricing.js";
 // Docs: https://platform.claude.com/docs/en/api/beta/organization/usage_report/retrieve_messages
 interface UsageReportRow {
   model: string | null;
+  service_tier?: string | null;
   uncached_input_tokens?: number;
   cache_creation?: {
     ephemeral_5m_input_tokens?: number;
@@ -48,9 +49,11 @@ function priceRow(summary: UsageSummary, row: UsageReportRow): void {
   const write5m = row.cache_creation?.ephemeral_5m_input_tokens ?? 0;
   const write1h = row.cache_creation?.ephemeral_1h_input_tokens ?? 0;
   // The engine's cache-write rate is the five-minute one; a one-hour cache write costs twice the input rate.
+  // The Batch API charges half of every token rate, cache tokens included.
   const cost =
-    calculateCost(model, input, output, cacheRead, write5m).totalCost +
-    calculateCost(model, write1h * 2, 0).inputCost;
+    (calculateCost(model, input, output, cacheRead, write5m).totalCost +
+      calculateCost(model, write1h * 2, 0).inputCost) *
+    (row.service_tier === "batch" ? 0.5 : 1);
   const tokens = input + output + cacheRead + write5m + write1h;
 
   summary.totalCost += cost;
@@ -82,7 +85,7 @@ export async function fetchAnthropicUsage(
   do {
     const query =
       `starting_at=${encodeURIComponent(startingAt)}&ending_at=${encodeURIComponent(endingAt)}` +
-      `&bucket_width=1d&limit=31&group_by[]=model` +
+      `&bucket_width=1d&limit=31&group_by[]=model&group_by[]=service_tier` +
       (page ? `&page=${encodeURIComponent(page)}` : "");
     const response = await fetch(`${base}/v1/organizations/usage_report/messages?${query}`, {
       headers: {
