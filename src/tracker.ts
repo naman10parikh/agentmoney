@@ -35,6 +35,8 @@ export class CostTracker {
     outputTokens: number;
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
+    /** The part of cacheWriteTokens that was written to the one-hour cache. */
+    cacheWrite1hTokens?: number;
     durationMs?: number;
     endpoint?: string;
   }): ApiCall {
@@ -49,6 +51,7 @@ export class CostTracker {
       params.outputTokens,
       params.cacheReadTokens ?? 0,
       params.cacheWriteTokens ?? 0,
+      params.cacheWrite1hTokens ?? 0,
     );
 
     const call: ApiCall = {

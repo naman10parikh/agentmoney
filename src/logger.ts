@@ -1,6 +1,6 @@
 import { writeFileSync, appendFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 import { CostTracker } from "./tracker.js";
-import type { ApiCall } from "./types.js";
+import type { ApiCall, Session } from "./types.js";
 
 const LOG_DIR = ".agentmoney";
 
@@ -16,14 +16,39 @@ export function logCall(call: ApiCall): void {
   appendFileSync(`${LOG_DIR}/calls.jsonl`, line);
 }
 
+/** Whether the proxy logged a real call on this UTC date. */
+export function hasLoggedCalls(date: string): boolean {
+  const logPath = `${LOG_DIR}/calls.jsonl`;
+  return existsSync(logPath) && readFileSync(logPath, "utf8").includes(`"timestamp":"${date}`);
+}
+
+const today = (): string => new Date().toISOString().slice(0, 10);
+
+/**
+ * The UTC dates a run needs a report for: every day it made a call on (a run can pass midnight), or today if it made
+ * none. A $0 report for a day with no calls would be the newest one, and the budget gate reads only the newest.
+ */
+export function reportDates(tracker: CostTracker): string[] {
+  const dates = tracker.getAllSessions().flatMap((s) => s.calls.map((c) => c.timestamp.slice(0, 10)));
+  return dates.length > 0 ? [...new Set(dates)].sort() : [today()];
+}
+
+function addCall(session: Session, call: ApiCall): void {
+  session.calls.push(call);
+  session.totalCost += call.totalCost;
+  session.totalInputTokens += call.inputTokens;
+  session.totalOutputTokens += call.outputTokens;
+  session.totalCacheTokens += call.cacheReadTokens + call.cacheWriteTokens;
+}
+
 // The report is the day's, not the run's: add the calls that other runs logged on this date, so a second run on the
 // same day does not overwrite the first one's spend.
 function withOtherRuns(current: CostTracker, date: string): CostTracker {
   const logPath = `${LOG_DIR}/calls.jsonl`;
-  if (!existsSync(logPath)) return current;
+  const logged = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   const own = new Set(current.getAllSessions().map((s) => s.id));
   const day = new CostTracker();
-  for (const line of readFileSync(logPath, "utf8").split("\n")) {
+  for (const line of logged.split("\n")) {
     let call: ApiCall;
     try {
       call = JSON.parse(line) as ApiCall;
@@ -36,19 +61,21 @@ function withOtherRuns(current: CostTracker, date: string): CostTracker {
       session = day.startSession(call.sessionId);
       session.startedAt = call.timestamp;
     }
-    session.calls.push(call);
-    session.totalCost += call.totalCost;
-    session.totalInputTokens += call.inputTokens;
-    session.totalOutputTokens += call.outputTokens;
-    session.totalCacheTokens += call.cacheReadTokens + call.cacheWriteTokens;
+    addCall(session, call);
   }
-  day.getAllSessions().push(...current.getAllSessions());
+  // This run's own calls count on the day they were made, too.
+  for (const mine of current.getAllSessions()) {
+    const calls = mine.calls.filter((c) => c.timestamp.startsWith(date));
+    if (calls.length === 0 && mine.calls.length > 0) continue;
+    const session = day.startSession(mine.id);
+    session.startedAt = mine.startedAt.startsWith(date) ? mine.startedAt : (calls[0]?.timestamp ?? mine.startedAt);
+    for (const call of calls) addCall(session, call);
+  }
   return day;
 }
 
-export function writeReport(current: CostTracker): string {
+export function writeReport(current: CostTracker, date = today()): string {
   ensureLogDir();
-  const date = new Date().toISOString().slice(0, 10);
   const tracker = withOtherRuns(current, date);
   const filename = `${LOG_DIR}/report-${date}.json`;
 
@@ -73,9 +100,8 @@ export function writeReport(current: CostTracker): string {
   return filename;
 }
 
-export function writeMarkdownReport(current: CostTracker): string {
+export function writeMarkdownReport(current: CostTracker, date = today()): string {
   ensureLogDir();
-  const date = new Date().toISOString().slice(0, 10);
   const tracker = withOtherRuns(current, date);
   const filename = `${LOG_DIR}/report-${date}.md`;
   const byModel = tracker.getCostByModel();

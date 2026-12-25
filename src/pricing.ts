@@ -161,6 +161,7 @@ export function calculateCost(
   outputTokens: number,
   cacheReadTokens = 0,
   cacheWriteTokens = 0,
+  cacheWrite1hTokens = 0, // the part of cacheWriteTokens kept for one hour
 ): {
   inputCost: number;
   outputCost: number;
@@ -186,7 +187,10 @@ export function calculateCost(
   const cacheReadCost =
     (cacheReadTokens / 1_000_000) * (pricing.cacheRead ?? pricing.input);
   const cacheWriteCost =
-    (cacheWriteTokens / 1_000_000) * (pricing.cacheWrite ?? pricing.input);
+    ((cacheWriteTokens - cacheWrite1hTokens) / 1_000_000) *
+      (pricing.cacheWrite ?? pricing.input) +
+    // The table holds the five-minute rate; a one-hour cache write costs twice the input rate.
+    (cacheWrite1hTokens / 1_000_000) * pricing.input * 2;
   const cacheCost = cacheReadCost + cacheWriteCost;
   const totalCost = inputCost + outputCost + cacheCost;
 

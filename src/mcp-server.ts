@@ -112,7 +112,10 @@ function handleToolCall(params: Record<string, unknown>): unknown {
   const inputTokens = args["input_tokens"] as number | undefined;
   const outputTokens = args["output_tokens"] as number | undefined;
 
-  if (!model || inputTokens === undefined || outputTokens === undefined) {
+  const isCount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+  if (typeof model !== "string" || !model || !isCount(inputTokens) || !isCount(outputTokens)) {
     throw {
       code: -32602,
       message:
@@ -122,6 +125,12 @@ function handleToolCall(params: Record<string, unknown>): unknown {
 
   const cacheRead = (args["cache_read_tokens"] as number | undefined) ?? 0;
   const cacheWrite = (args["cache_write_tokens"] as number | undefined) ?? 0;
+  if (!isCount(cacheRead) || !isCount(cacheWrite)) {
+    throw {
+      code: -32602,
+      message: "cost_query: cache_read_tokens and cache_write_tokens must be numbers of 0 or more",
+    };
+  }
 
   const costs = calculateCost(
     model,
