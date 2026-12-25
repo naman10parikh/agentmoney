@@ -103,8 +103,12 @@ table = (ROOT / "src/pricing.ts").read_text().split("const PRICING")[1].split("}
 models = re.findall(r'^\s*(?:"([^"]+)"|([\w.-]+)):\s*\{', table, re.M)
 models = [a or b for a, b in models]
 readme = (ROOT / "README.md").read_text()
-absent = [m for m in models if f"| {m} " not in readme]
-check(f"every model in src/pricing.ts is in the README pricing tables ({len(models)})", models and not absent,
+rates = {a or b: [float(x) for x in re.findall(r":\s*([\d.]+)", body)]
+         for a, b, body in re.findall(r'^\s*(?:"([^"]+)"|([\w.-]+)):\s*\{(.*?)\}', table, re.M | re.S)}
+rows = {m: re.search(rf"^\| {re.escape(m)} \|(.*)$", readme, re.M) for m in models}
+absent = [m for m in models
+          if not rows[m] or [float(x) for x in re.findall(r"\$([\d.]+)", rows[m].group(1))] != rates.get(m)]
+check(f"every model in src/pricing.ts is in the README pricing tables with the same rates ({len(models)})", models and not absent,
       ", ".join(absent))
 
 passed = sum(results)

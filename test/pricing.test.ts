@@ -57,9 +57,9 @@ describe("calculateCost", () => {
 
   it("handles small token counts", () => {
     const result = calculateCost("claude-sonnet-4-6", 100, 50);
-    expect(result.inputCost).toBeCloseTo(0.0000003);
-    expect(result.outputCost).toBeCloseTo(0.00000075);
-    expect(result.totalCost).toBeCloseTo(0.00000105);
+    expect(result.inputCost).toBeCloseTo(0.0003, 10);
+    expect(result.outputCost).toBeCloseTo(0.00075, 10);
+    expect(result.totalCost).toBeCloseTo(0.00105, 10);
   });
 
   it("returns Sonnet-tier estimate for unknown models", () => {

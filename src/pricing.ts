@@ -108,24 +108,51 @@ const PRICING: Record<string, ModelPricing> = {
 };
 
 // Fuzzy match model names (handles suffixes like dates, versions)
-function findModel(model: string): ModelPricing | null {
+function findKey(model: string): string | null {
   // Exact match
-  if (PRICING[model]) return PRICING[model];
+  if (Object.hasOwn(PRICING, model)) return model;
 
   // Prefix match (e.g., "claude-sonnet-4-6-20260301" → "claude-sonnet-4-6")
   // Sort keys longest-first so "claude-haiku-4-5" matches before "claude-3-haiku"
   const sortedKeys = Object.keys(PRICING).sort((a, b) => b.length - a.length);
 
   for (const key of sortedKeys) {
-    if (model.startsWith(key)) return PRICING[key];
+    if (model.startsWith(key)) return key;
   }
 
   // Contains match (e.g., "anthropic/claude-sonnet-4-6" → "claude-sonnet-4-6")
   for (const key of sortedKeys) {
-    if (model.includes(key)) return PRICING[key];
+    if (model.includes(key)) return key;
   }
 
   return null;
+}
+
+function findModel(model: string): ModelPricing | null {
+  const key = findKey(model);
+  return key ? PRICING[key] : null;
+}
+
+// What may stand around a listed name when it is still the same model: a provider prefix ("anthropic/",
+// "us.anthropic.") and a date ("-20260301", "-2024-08-06", "@20250514", "-20250514-v1:0").
+const PROVIDER_PREFIX = /^(.*[/.])?$/;
+const DATE_SUFFIX =
+  /^([-@]20\d{2}-?(0[1-9]|1[0-2])-?(0[1-9]|[12]\d|3[01])(-v\d+(:\d+)?)?)?$/;
+
+/**
+ * The listed model whose rate prices this name, or null for an unknown one. `exact` is false when the name is only
+ * close to a listed one: "claude-opus-4-8" is priced as "claude-opus-4" but is a different model.
+ */
+export function matchModel(
+  model: string,
+): { key: string; exact: boolean } | null {
+  const key = findKey(model);
+  if (!key) return null;
+  const at = model.indexOf(key);
+  const exact =
+    PROVIDER_PREFIX.test(model.slice(0, at)) &&
+    DATE_SUFFIX.test(model.slice(at + key.length));
+  return { key, exact };
 }
 
 export function calculateCost(

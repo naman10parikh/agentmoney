@@ -20,7 +20,9 @@ IDs use the pattern `AM-NNN`. PRs welcome — reference the ID in your commit.
 - [ ] **AM-010** Add Mistral model pricing (mistral-large, mistral-medium, mistral-small)
 - [ ] **AM-011** Add Cohere model pricing (command-r-plus, command-r)
 - [ ] **AM-012** Add DeepSeek model pricing (deepseek-chat, deepseek-coder)
-- [ ] **AM-013** Refresh all rates against provider docs (cite provider + date when updating)
+- [ ] **AM-013** Refresh all rates against provider docs (cite provider + date when updating). The table is from
+      March 2026 and lists nothing newer than Claude 4.6. Also stop a newer version from taking an older model's rate:
+      add a test to `test/pricing.test.ts` that an unlisted `claude-opus-4-x` id is not priced as `claude-opus-4`.
 
 ## Dashboard & UI
 
@@ -31,17 +33,24 @@ IDs use the pattern `AM-NNN`. PRs welcome — reference the ID in your commit.
 
 ## Proxy robustness
 
-- [ ] **AM-030** Handle streaming responses (`stream: true`) — extract usage from final chunk
-- [ ] **AM-031** OpenAI streaming support (extract `usage` from `data: [DONE]` SSE chunk)
+- [x] **AM-030** Handle streaming responses (`stream: true`): `parseStreamedResponse` in `src/proxy.ts`
+- [x] **AM-031** OpenAI streaming support: usage comes in the last chunk before `[DONE]`, and only when the request
+      sets `stream_options.include_usage`
 - [ ] **AM-032** Retry / circuit-breaker for upstream timeouts
+- [ ] **AM-033** Forward the query string. `src/proxy.ts` builds the upstream URL from `req.path`, which drops
+      everything after the question mark. Add a test to `test/proxy.integration.test.ts` that sends
+      `/v1/messages?beta=true` and checks `req.url` at the mock upstream. The `httpPost` helper there also drops the
+      query, so send the request without it.
+- [ ] **AM-034** Price OpenAI cached tokens once. `parseOpenAIResponse` passes all of `prompt_tokens` as input and
+      then adds `cached_tokens` again as cache reads. Check the field meanings in OpenAI's API reference first. Then
+      test it: on gpt-4o, 1,000 prompt tokens with 400 cached should cost $0.0020 for input plus cache.
 
 ## Eval layer
 
-- [ ] **AM-040** Golden cost-calculation eval suite in `eval/` (L3 Hamel pyramid)
-      At least 5 golden tasks: correct pricing + cache math + fuzzy matching.
-      Eval pass/fail gate: all 5 must match expected cost within 0.001%.
+- [x] **AM-040** Golden cost-calculation eval suite: `eval/golden.sh`
+      Covers pricing, cache math and fuzzy matching. CI runs it, and one failed task fails the build.
 
 ## Contribution guide
 
 See `README.md` for install instructions and `AGENTS.md` for orchestration conventions.
-Run `npm test` before every PR — all 31 tests must pass.
+Before every PR, run `pnpm build && pnpm test && pnpm eval`. All must pass.

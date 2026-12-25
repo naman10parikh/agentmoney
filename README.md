@@ -255,7 +255,7 @@ historical trends and budget limits.
 USD per million tokens, as of March 2026, from each provider's pricing page. Names match exactly, then by prefix
 (a date suffix such as `claude-sonnet-4-6-20260301`), then by containment (a provider prefix such as
 `anthropic/claude-sonnet-4-6`). An unknown model is estimated at $3 in and $15 out. Where a provider publishes no
-cache rate (a dash below), cache tokens are charged at the input rate. `agentmoney models` prints the same table, and
+cache rate (a dash below), cache tokens are charged at the input rate. `agentmoney models` prints the input and output rates (not the cache rates), and
 the nightly loop flags the rates for a check when they are more than 90 days old.
 
 ### Anthropic

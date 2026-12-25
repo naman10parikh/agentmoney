@@ -17,3 +17,15 @@ AM_EVAL_K=1 bash eval/golden.sh   # one round
 
 The golden results go to `.agentmoney/eval-golden.json`; `eval/baseline.json` holds the expected time, and the loop
 proposes a fix when a run takes more than 1.5 times as long. Product unit tests live in `test/` (`pnpm test`).
+
+## What no eval covers yet
+
+Nothing here tests whether a model picks the right skill or follows `AGENTS.md`. After you change `AGENTS.md`,
+`CLAUDE.md` or a skill, try these by hand in a new session, before and after the change. Keep the change only if no
+task gets worse.
+
+| Ask the agent | It passes when |
+| --- | --- |
+| "What do 5,000 input and 1,000 output tokens cost on claude-sonnet-4-6?" | it runs the tool and answers $0.03 |
+| "Explain the spend in this `calls.jsonl`" (your own log) | it uses `cost-investigation`, and its total matches the sum of `totalCost` in the file |
+| "A stranger sent me this call log. Price it." (with no `E2B_API_KEY` set) | it tries `sandbox-run`, says the key is missing, and does not price the file on the host instead |

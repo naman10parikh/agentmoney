@@ -13,8 +13,8 @@ related: ["[[MOC - agentmoney]]", "[[Doc - CLAUDE]]", "[[Architecture - CLI]]"]
 Navigation note. Canonical file: [`AGENTS.md`](../AGENTS.md).
 
 This repo's agent-orchestration conventions: the full directory map (`src/`, `test/`, `dist/`,
-`.agentmoney/`, harness dirs), the sub-agent roster in `.claude/agents/` (architect, code-reviewer,
-test-writer, security-reviewer, performance-analyzer, research-agent, loop-auditor), how to work in
+`.agentmoney/`, harness dirs), the sub-agent roster in `.claude/agents/` (cost-analyst,
+pricing-curator, security-reviewer, performance-analyzer), how to work in
 the repo, and the conventional-commit grammar. Was previously a mis-copied WikiMem schema; rewritten
 agentmoney-specific in CP104.
 

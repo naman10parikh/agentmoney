@@ -1,6 +1,6 @@
 ---
 name: isolate-untrusted-pricing
-description: Use when agentmoney must price a call log that came from an UNTRUSTED source — an agent-supplied JSON file, a captured proxy response body, or any model/token data you did not author. Runs the repo's cost engine inside an isolated E2B sandbox via `agentmoney sandbox-run` so a malformed or hostile input can never touch the host filesystem or network.
+description: Use when agentmoney must price a call log that came from an UNTRUSTED source — an agent-supplied JSON file, a captured proxy response body, or any model/token data you did not author. Runs the repo's cost engine inside an isolated E2B sandbox via `agentmoney sandbox-run` so the pricing program runs away from the host. The CLI still reads and parses the file on the host first.
 ---
 
 ## Trigger
@@ -18,7 +18,7 @@ This skill is the opposite axis: the input itself is the threat. agentmoney's pr
 path parses arbitrary `model`/token fields and the proxy forwards real response bodies —
 both are untrusted surfaces. The repo ships `src/sandbox-runner.ts` (E2B Firecracker
 microVM, ~150ms cold start) precisely so this computation runs jailed from the host.
-Encoding the decision rule stops anyone from `JSON.parse`-ing a stranger's file directly
+Encoding the decision rule stops anyone from pricing a stranger's file with their own code
 on the host.
 
 ## Steps
@@ -34,11 +34,10 @@ on the host.
    `node dist/index.js sandbox-run --file <untrusted.json> --json`
    This boots an E2B microVM, writes the untrusted call log to `/tmp/calls.json` *inside*
    the sandbox, runs the self-contained pricer (built by `src/sandbox-pricer.ts` from the host
-   rate table; it imports nothing), captures the JSON cost breakdown, and tears the sandbox down. The host
-   filesystem and network are never exposed to the input.
+   rate table; it imports nothing), captures the JSON cost breakdown, and tears the sandbox down. The
+   in-sandbox pricing is isolated. The CLI itself still reads the file and runs `JSON.parse` on it on the host first.
 4. **Cross-check against the host engine.** The command also prints `hostTotal` — the
-   same calls priced by `src/pricing.ts` on the host using only the (already-validated)
-   numeric token counts. The sandbox program uses the same rates and name matching, so the
+   same calls priced by `src/pricing.ts` on the host, with no check of the fields first. The sandbox program uses the same rates and name matching, so the
    two totals agree to rounding for any well-formed log; a divergence means the log carried
    fields that are not numbers (the sandbox counts them as 0). Investigate before trusting it.
 5. **Report boot/run telemetry.** Surface `bootMs`, `runMs`, `exitCode`, and `sandboxId`
@@ -49,7 +48,7 @@ on the host.
 - `node dist/index.js sandbox-run --json` (built-in sample) boots a sandbox and prints a
   non-zero `bootMs` plus `exitCode: 0` and a `totalCost` that matches `hostTotal`.
 - Pricing a deliberately odd `--file` (unknown model ids) still returns — unknowns fall
-  back to Sonnet-tier inside the sandbox, never throw, never touch the host.
+  back to Sonnet-tier inside the sandbox and never throw. The host check prices them the same way.
 - The sandbox is torn down (no orphaned microVMs) — the runner kills it in a `finally`.
 
 ## Output
