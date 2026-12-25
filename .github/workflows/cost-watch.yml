@@ -55,4 +55,6 @@ jobs:
       - name: Route on the result — budget gate
         # The routing/orchestration step: read the report total, compare to the cap,
         # and decide pass/fail. This is the multi-step flow's decision point.
-        run: node scripts/cost-watch.mjs --budget "${{ github.event.inputs.budget || '1.00' }}"
+        env:
+          BUDGET: ${{ github.event.inputs.budget || '1.00' }} # typed text reaches the shell only as a variable, never as code
+        run: node scripts/cost-watch.mjs --budget "$BUDGET"
