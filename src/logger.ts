@@ -1,5 +1,5 @@
-import { writeFileSync, appendFileSync, mkdirSync, existsSync } from "node:fs";
-import type { CostTracker } from "./tracker.js";
+import { writeFileSync, appendFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
+import { CostTracker } from "./tracker.js";
 import type { ApiCall } from "./types.js";
 
 const LOG_DIR = ".agentmoney";
@@ -16,9 +16,40 @@ export function logCall(call: ApiCall): void {
   appendFileSync(`${LOG_DIR}/calls.jsonl`, line);
 }
 
-export function writeReport(tracker: CostTracker): string {
+// The report is the day's, not the run's: add the calls that other runs logged on this date, so a second run on the
+// same day does not overwrite the first one's spend.
+function withOtherRuns(current: CostTracker, date: string): CostTracker {
+  const logPath = `${LOG_DIR}/calls.jsonl`;
+  if (!existsSync(logPath)) return current;
+  const own = new Set(current.getAllSessions().map((s) => s.id));
+  const day = new CostTracker();
+  for (const line of readFileSync(logPath, "utf8").split("\n")) {
+    let call: ApiCall;
+    try {
+      call = JSON.parse(line) as ApiCall;
+    } catch {
+      continue; // a blank or cut line should not hide the rest
+    }
+    if (!call?.timestamp?.startsWith(date) || typeof call.totalCost !== "number" || own.has(call.sessionId)) continue;
+    let session = day.getAllSessions().find((s) => s.id === call.sessionId);
+    if (!session) {
+      session = day.startSession(call.sessionId);
+      session.startedAt = call.timestamp;
+    }
+    session.calls.push(call);
+    session.totalCost += call.totalCost;
+    session.totalInputTokens += call.inputTokens;
+    session.totalOutputTokens += call.outputTokens;
+    session.totalCacheTokens += call.cacheReadTokens + call.cacheWriteTokens;
+  }
+  day.getAllSessions().push(...current.getAllSessions());
+  return day;
+}
+
+export function writeReport(current: CostTracker): string {
   ensureLogDir();
   const date = new Date().toISOString().slice(0, 10);
+  const tracker = withOtherRuns(current, date);
   const filename = `${LOG_DIR}/report-${date}.json`;
 
   const report = {
@@ -42,9 +73,10 @@ export function writeReport(tracker: CostTracker): string {
   return filename;
 }
 
-export function writeMarkdownReport(tracker: CostTracker): string {
+export function writeMarkdownReport(current: CostTracker): string {
   ensureLogDir();
   const date = new Date().toISOString().slice(0, 10);
+  const tracker = withOtherRuns(current, date);
   const filename = `${LOG_DIR}/report-${date}.md`;
   const byModel = tracker.getCostByModel();
 

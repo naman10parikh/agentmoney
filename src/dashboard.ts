@@ -1,6 +1,13 @@
 // Single-file HTML dashboard served by the proxy at GET /dashboard
 import type { CostTracker } from "./tracker.js";
 
+// Model names come from the upstream reply, so they are escaped before they go into the page.
+const esc = (text: string): string =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// JSON for an inline script: an escaped "<" cannot close the script element.
+const scriptJson = (value: unknown): string =>
+  JSON.stringify(value).replace(/</g, "\\u003c");
+
 export function renderDashboard(tracker: CostTracker): string {
   const sessions = tracker.getAllSessions();
   const byModel = tracker.getCostByModel();
@@ -197,7 +204,7 @@ export function renderDashboard(tracker: CostTracker): string {
           .map(
             (c) => `<tr>
           <td class="mono">${c.timestamp.slice(11, 19)}</td>
-          <td>${c.model.length > 25 ? c.model.slice(0, 22) + "..." : c.model}</td>
+          <td>${esc(c.model.length > 25 ? c.model.slice(0, 22) + "..." : c.model)}</td>
           <td class="mono">${c.inputTokens.toLocaleString()}</td>
           <td class="mono">${c.outputTokens.toLocaleString()}</td>
           <td class="mono">${(c.cacheReadTokens + c.cacheWriteTokens).toLocaleString()}</td>
@@ -262,7 +269,7 @@ export function renderDashboard(tracker: CostTracker): string {
       type: 'line',
       data: {
         labels: ${JSON.stringify(hourLabels.map((h) => h.slice(11) + ":00"))},
-        datasets: ${JSON.stringify(hourlyDatasets)}
+        datasets: ${scriptJson(hourlyDatasets)}
       },
       options: {
         responsive: true,
@@ -281,7 +288,7 @@ export function renderDashboard(tracker: CostTracker): string {
     new Chart(document.getElementById('modelChart'), {
       type: 'doughnut',
       data: {
-        labels: ${JSON.stringify(modelEntries.map(([m]) => m))},
+        labels: ${scriptJson(modelEntries.map(([m]) => m))},
         datasets: [{
           data: ${JSON.stringify(modelEntries.map(([, s]) => parseFloat(s.cost.toFixed(6))))},
           backgroundColor: ${JSON.stringify(modelEntries.map((_, i) => modelColors[i % modelColors.length]))},
