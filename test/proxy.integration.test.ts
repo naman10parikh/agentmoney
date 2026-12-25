@@ -329,6 +329,17 @@ describe("proxy integration — real round-trip", () => {
     expect(html.indexOf("location.reload()")).toBeLessThan(html.indexOf("new Chart("));
   });
 
+  it("answers 502 and records no call when the upstream is down", async () => {
+    const dead = await startServer(() => {});
+    dead.close();
+    const own = new CostTracker();
+    const proxy = await startServer(createProxy(own, dead.url, 0) as unknown as http.RequestListener);
+    const { statusCode } = await httpPost(`${proxy.url}/v1/messages`, { model: MOCK_RESPONSE.model });
+    proxy.close();
+    expect(statusCode).toBe(502);
+    expect(own.getTotalCalls()).toBe(0);
+  });
+
   // Tear down after all tests finish
   afterAll(() => {
     closeProxy?.();

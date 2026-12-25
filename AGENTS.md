@@ -19,7 +19,7 @@ token, every cent.
 | --- | --- |
 | `agentmoney calc -m <model> -i <in> -o <out> [--cache-read n] [--cache-write n] [--json]` | price one call; no network |
 | `agentmoney estimate -m <model> -c <calls> [--avg-input n] [--avg-output n]` | price a session of similar calls |
-| `agentmoney models [--json]` | every model in the rate table, with its rates per million tokens |
+| `agentmoney models [--json]` | every model in the rate table, with its input and output rates per million tokens (cache rates are only in `src/pricing.ts` and the README) |
 | `agentmoney proxy [--port 8999] [--target url] [--alert usd]` | a local proxy that records each call's tokens and cost, with a dashboard |
 | `agentmoney usage [--days 7] [--json]` | real usage from the Anthropic Usage API (needs an Admin API key in `ANTHROPIC_ADMIN_KEY`) |
 | `agentmoney demo` | prices 8 sample calls and writes a report |
@@ -49,9 +49,25 @@ agent is told the total spend, today's spend and the top models. Silent otherwis
   writes. A model with no published cache rate is charged its input rate for cache tokens.
 - Model names match exactly first, then by prefix (a date suffix such as `-20260301`), then by containment (a
   provider prefix such as `anthropic/`), longest name first.
-- An unknown model is estimated at $3 in and $15 out per million tokens, and never raises an error.
+- An unknown model is estimated at $3 in and $15 out per million tokens, and never raises an error. Its cache tokens
+  are counted as $0.
+- A newer model can match an older, shorter name: `claude-opus-4-8` takes the `claude-opus-4` rate of $15 and $75.
+  `cost_query` then answers `known: false` and names the rate it used in `matchedModel` and `note`; `calc` and
+  `estimate` give no warning. Before you trust a total, check that `agentmoney models` lists that version (a date
+  suffix is fine).
 - `usage` prices the Usage API's tokens with the same engine. A one-hour cache write costs twice the input rate;
   web search and code execution charges are not included.
+
+## How to work here
+
+1. Read `memory/LEARNINGS.md` before you change the proxy, the Usage API call, the MCP server, the sandbox or a rate.
+2. Build and check: `pnpm install && pnpm build && pnpm test && pnpm eval`. `pnpm eval` tests `dist/` and builds only
+   when `dist/` is missing, so run `pnpm build` after every source change or you test old code. It needs `python3`.
+3. Test as a user: run `node dist/index.js demo` and read the cost breakdown; "it compiles" is not enough.
+4. Update model rates in `src/pricing.ts` and the README pricing tables together; they must agree.
+5. When a fix teaches a rule, put it in the file that owns the topic. If none does, add a dated entry to
+   `memory/LEARNINGS.md`: what broke, the root cause and a `**Rule:**` line (the nightly loop checks for it).
+6. Before you commit, read `git diff`: every changed line must belong to the request.
 
 ## What not to do
 
@@ -59,7 +75,8 @@ agent is told the total spend, today's spend and the top models. Silent otherwis
   (`skills/add-model-pricing`); `pnpm eval` fails when a priced model is missing from the README.
 - Never send a normal API key to the Usage API, and never print or log a key: the proxy forwards real credentials.
 - Never let `pnpm eval` or a test call a real API: the Usage API eval uses `eval/stub-usage.mjs`.
-- Never parse a call log you did not write on the host when isolation matters: use `sandbox-run`.
+- Never run your own code on the host to parse a call log that someone else wrote: use `sandbox-run`. Know its limit: the
+  command itself runs `JSON.parse` on the file on the host, and prices it there again as a check.
 - Never commit a key, a home path or a report (`.agentmoney/` is ignored).
 - Never merge a change that fails `pnpm test` or `pnpm eval`.
 
@@ -88,12 +105,13 @@ identity/             # SOUL, BRAND, HEARTBEAT, MEMORY: who Ledger is
 memory/               # MEMORY.md index, LEARNINGS.md, topics/, daily/, archive/
 brain/                # Obsidian-style navigation graph (start at brain/MOC - agentmoney.md)
 scripts/              # improve.mjs (the nightly loop), cost-watch.mjs (the budget gate), inherited ops scripts
-.claude/              # settings and hooks, sub-agents, rules, commands, inherited skills
+.claude/              # settings and hooks, sub-agents, rules, working skills
 .claude-plugin/       # plugin.json and marketplace.json
-.github/workflows/    # ci.yml, improve.yml, cost-watch.yml
+.github/workflows/    # ci.yml, improve.yml, cost-watch.yml, release.yml (a pushed v* tag publishes a GitHub release)
 dist/                 # tsc output (ignored; built on install by `prepare`)
 .agentmoney/          # run output: calls.jsonl, daily reports, eval results (ignored)
 ```
+
 
 ## Sub-agents (in `.claude/agents/`)
 
@@ -103,21 +121,18 @@ Use these for research and review; the parent agent does the writing.
 | --- | --- |
 | `cost-analyst` | explain a bill: which model and session drove it, and what caching saved |
 | `pricing-curator` | check the rate table against the providers' pages and propose cited edits |
-| `architect` | design trade-offs (for example, how to add a new provider) |
-| `code-reviewer` | review a diff before commit |
-| `test-writer` | generate vitest cases for new pricing or tracker logic |
 | `security-reviewer` | audit the proxy path (it forwards real API keys) |
 | `performance-analyzer` | check hot paths (per-call pricing, proxy throughput) |
-| `research-agent` | look up current model pricing from provider docs |
-| `loop-auditor` | audit the agent harness scaffold for quality |
 
-## How to work here
+## The harness (in `.claude/`)
 
-1. Read `CLAUDE.md` and this file first.
-2. Build and check: `pnpm install && pnpm build && pnpm test && pnpm eval`.
-3. Test as a user: run `node dist/index.js demo` and read the cost breakdown; "it compiles" is not enough.
-4. Update model rates in `src/pricing.ts` and the README pricing tables together; they must agree.
-5. When you fix an error, add it to `memory/LEARNINGS.md` as what broke, the root cause and the rule.
+- `rules/core.md` loads in every chat; the other files in `rules/` load only for matching files.
+- `skills/` holds the working skills, such as `start`, `ship-verify` and `handoff`. The product's own are in `skills/`
+  at the root.
+- `settings.json` runs two guards, `hooks/block-dangerous-commands.cjs` and `hooks/protect-secrets.cjs`.
+- The old harness is in `archive/2026-12-25-lean-harness/`.
+- Smaller models: before you start, read the four files in `.claude/rules/steps/`; they do not load by themselves. To load
+  them in every chat, remove the whole `claudeMdExcludes` block in `.claude/settings.json` and the comma before it.
 
 ## Commit convention
 
@@ -132,7 +147,8 @@ Conventional commits. Scope by what changed so history is easy to search and rev
 
 ## Quality bar
 
-- TypeScript strict, no `any`, named exports only, files under 400 lines.
+- TypeScript strict, no `any`, named exports only, files under 400 lines. `src/index.ts` is already over: put new
+  command logic in its own module, and do not split the file as part of another change.
 - Every supported model in `pricing.ts` must also appear in the README pricing tables (`eval/surfaces.py` checks it).
 - New commands need a row in the README command table and a test.
 - Pricing is a public claim: cite the provider and the date when you update a rate.

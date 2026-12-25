@@ -51,5 +51,5 @@ every top-level folder is reachable from here.
 | `identity/`    | agent identity quad: SOUL / MEMORY / HEARTBEAT / BRAND.                  |
 | `memory/`      | long-term memory: MEMORY index, LEARNINGS, topics/, daily/, archive/.    |
 | `brain/`       | this Obsidian navigation graph (MOC + ORG_CONTEXT + ORG_MEMORY).         |
-| `.claude/`     | inherited harness: rules/, skills/, hooks/, commands/, agents/.          |
+| `.claude/`     | inherited harness: rules/, skills/, hooks/, agents/.                     |
 | `.github/`     | CI workflow (build + test).                                              |

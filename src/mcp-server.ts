@@ -21,7 +21,7 @@
  *   Returns JSON text with inputCost, outputCost, cacheCost, totalCost (all in USD).
  */
 
-import { calculateCost, detectProvider, listModels } from "./pricing.js";
+import { calculateCost, detectProvider, matchModel } from "./pricing.js";
 
 // ── JSON-RPC types (minimal) ─────────────────────────────────────────────────
 
@@ -132,15 +132,21 @@ function handleToolCall(params: Record<string, unknown>): unknown {
   );
 
   const provider = detectProvider(model);
-  const knownModels = listModels();
-  const isKnown = knownModels.some(
-    (m) => model.startsWith(m) || model.includes(m),
-  );
+  const match = matchModel(model);
+  let note = "Unknown model — estimated at Sonnet-tier ($3/$15 per MTok).";
+  if (match?.exact) {
+    note = "Exact pricing match.";
+  } else if (match) {
+    note =
+      `Not in the rate table: priced at the rate of ${match.key}, the closest listed name. ` +
+      "Check the provider's rate before you trust this total.";
+  }
 
   const result = {
     model,
     provider,
-    known: isKnown,
+    known: match?.exact ?? false,
+    matchedModel: match?.key ?? null,
     inputTokens,
     outputTokens,
     cacheReadTokens: cacheRead,
@@ -150,9 +156,7 @@ function handleToolCall(params: Record<string, unknown>): unknown {
     cacheCost: costs.cacheCost,
     totalCost: costs.totalCost,
     currency: "USD",
-    note: isKnown
-      ? "Exact pricing match."
-      : "Unknown model — estimated at Sonnet-tier ($3/$15 per MTok).",
+    note,
   };
 
   return {

@@ -17,13 +17,13 @@ agentmoney demo                # price 8 sample calls and see the cost breakdown
 ## Build & run from source (contributors)
 
 ```bash
-npm install                    # install deps
-npm run build                  # tsc → dist/
-npm test                       # vitest run (40 tests)
-npm run eval                   # surfaces + 13 golden tasks, offline, pass^3
+pnpm install                   # install deps
+pnpm build                     # tsc → dist/
+pnpm test                      # vitest run
+pnpm eval                      # surfaces + 13 golden tasks, offline, pass^3 (tests dist/, so build first)
 node dist/index.js --help      # run the CLI from the built output
 # dev mode, no build step:
-npm run dev -- demo            # runs src/index.ts via tsx
+pnpm dev demo                  # runs src/index.ts via tsx
 ```
 
 ## The five things it does
