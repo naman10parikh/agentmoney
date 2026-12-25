@@ -1,6 +1,7 @@
 import express from "express";
 import type { CostTracker } from "./tracker.js";
 import { renderDashboard } from "./dashboard.js";
+import { matchModel } from "./pricing.js";
 
 // Extract token usage from Anthropic API response
 function parseAnthropicResponse(body: Record<string, unknown>): {
@@ -35,15 +36,28 @@ function parseOpenAIResponse(body: Record<string, unknown>): {
         prompt_tokens?: number;
         completion_tokens?: number;
         prompt_tokens_details?: { cached_tokens?: number };
+        // The Responses API names the same counts differently.
+        input_tokens?: number;
+        output_tokens?: number;
+        input_tokens_details?: { cached_tokens?: number };
       }
     | undefined;
   if (!usage) return null;
 
+  const model = (body.model as string) ?? "unknown";
+  const promptTokens = usage.prompt_tokens ?? usage.input_tokens ?? 0;
+  const cachedTokens =
+    (usage.prompt_tokens_details ?? usage.input_tokens_details)?.cached_tokens ?? 0;
+
   return {
-    model: (body.model as string) ?? "unknown",
-    inputTokens: usage.prompt_tokens ?? 0,
-    outputTokens: usage.completion_tokens ?? 0,
-    cacheReadTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+    model,
+    // OpenAI counts cached tokens inside the prompt, so take them out or they are charged twice. An unknown model
+    // charges nothing for cache tokens, so there they stay in the input.
+    inputTokens: matchModel(model)
+      ? Math.max(0, promptTokens - cachedTokens)
+      : promptTokens,
+    outputTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
+    cacheReadTokens: cachedTokens,
     cacheWriteTokens: 0,
   };
 }
@@ -52,7 +66,8 @@ function parseOpenAIResponse(body: Record<string, unknown>): {
 // prompt_tokens. A gateway or a Bearer token then still prices correctly.
 function parseUsage(body: Record<string, unknown>): ReturnType<typeof parseAnthropicResponse> {
   const block = body.usage as Record<string, unknown> | undefined;
-  return block && "input_tokens" in block
+  // OpenAI's Responses API also says input_tokens, but only OpenAI sends input_tokens_details.
+  return block && "input_tokens" in block && !("input_tokens_details" in block)
     ? parseAnthropicResponse(body)
     : parseOpenAIResponse(body);
 }
@@ -91,8 +106,8 @@ export function createProxy(
   port: number,
 ): express.Express {
   const app = express();
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.raw({ type: "application/octet-stream", limit: "50mb" }));
+  // Keep every body as the bytes the app sent, whatever its type: a file upload must reach the provider unchanged.
+  app.use(express.raw({ type: () => true, limit: "50mb" }));
 
   // Health check
   app.get("/health", (_req, res) => {
@@ -128,13 +143,18 @@ export function createProxy(
 
   // Proxy all other requests
   app.all("/*", async (req, res) => {
-    const url = `${targetUrl}${req.path}`;
+    // req.path leaves out the query string, which carries paging cursors and filters.
+    const queryAt = req.url.indexOf("?");
+    const query = queryAt === -1 ? "" : req.url.slice(queryAt);
+    const url = `${targetUrl}${req.path}${query}`;
     const startTime = Date.now();
 
     try {
       const headers: Record<string, string> = {};
       for (const [key, value] of Object.entries(req.headers)) {
         if (key === "host" || key === "content-length") continue;
+        // The body was read whole and unzipped above, so these no longer describe it.
+        if (key === "transfer-encoding" || key === "content-encoding") continue;
         if (typeof value === "string") headers[key] = value;
       }
 
@@ -143,8 +163,9 @@ export function createProxy(
         headers,
       };
 
-      if (req.method !== "GET" && req.method !== "HEAD" && req.body) {
-        fetchOptions.body = JSON.stringify(req.body);
+      // With no body, Express leaves an empty object here, not a Buffer.
+      if (req.method !== "GET" && req.method !== "HEAD" && Buffer.isBuffer(req.body)) {
+        fetchOptions.body = new Uint8Array(req.body);
       }
 
       const upstream = await fetch(url, fetchOptions);
@@ -159,6 +180,7 @@ export function createProxy(
 
       // A streamed reply is passed on event by event as it arrives, and a copy is kept to price it at the end.
       let responseBody = "";
+      let responseBytes = Buffer.alloc(0);
       if (streamed && upstream.body) {
         res.status(upstream.status);
         res.flushHeaders();
@@ -172,7 +194,9 @@ export function createProxy(
         }
         responseBody += decoder.decode();
       } else {
-        responseBody = await upstream.text();
+        // The app gets the bytes as they came (audio and files are not text); the text is only read for usage.
+        responseBytes = Buffer.from(await upstream.arrayBuffer());
+        responseBody = new TextDecoder().decode(responseBytes);
       }
       const durationMs = Date.now() - startTime;
 
@@ -194,9 +218,10 @@ export function createProxy(
       }
 
       if (streamed && upstream.body) res.end();
-      else res.status(upstream.status).send(responseBody);
+      else res.status(upstream.status).send(responseBytes);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      // An invalid address is quoted whole in fetch's error, and a query string can carry an API key.
+      const message = (err instanceof Error ? err.message : String(err)).replace(query, "");
       console.warn(`[agentmoney] Proxy error: ${message}`);
       // A stream that fails part way has already sent its status, so it can only end.
       if (res.headersSent) res.end();

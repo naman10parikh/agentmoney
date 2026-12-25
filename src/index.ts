@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import chalk from "chalk";
 import { CostTracker } from "./tracker.js";
 import { createProxy } from "./proxy.js";
@@ -19,7 +19,13 @@ const program = new Command();
 // with a non-zero default (e.g. --limit 5, --avg-input 2000) parses in a bogus
 // base and yields NaN. This base-10 wrapper ignores the second arg and parses
 // correctly. (Bug surfaced via `memory-search --limit`.)
-const toInt = (value: string): number => parseInt(value, 10);
+// It also refuses anything but digits: parseInt reads "5,000" and "5k" as 5, which prices the wrong amount.
+const toInt = (value: string): number => {
+  if (!/^\d+$/.test(value.trim())) {
+    throw new InvalidArgumentError("It must be a whole number in digits only, such as 5000.");
+  }
+  return parseInt(value, 10);
+};
 
 program
   .name("agentmoney")
@@ -38,6 +44,10 @@ program
     parseFloat,
   )
   .action(async (opts) => {
+    if (Number.isNaN(opts.alert)) {
+      console.error(chalk.red("\n  Error: --alert must be an amount in USD, such as 5.00.\n"));
+      process.exit(1);
+    }
     const alerts = opts.alert
       ? [
           {
@@ -109,10 +119,10 @@ program
   .command("calc")
   .description("Calculate cost for a single API call")
   .requiredOption("-m, --model <model>", "Model name (e.g., claude-sonnet-4-6)")
-  .requiredOption("-i, --input <tokens>", "Input tokens", parseInt)
-  .requiredOption("-o, --output <tokens>", "Output tokens", parseInt)
-  .option("--cache-read <tokens>", "Cache read tokens", parseInt, 0)
-  .option("--cache-write <tokens>", "Cache write tokens", parseInt, 0)
+  .requiredOption("-i, --input <tokens>", "Input tokens", toInt)
+  .requiredOption("-o, --output <tokens>", "Output tokens", toInt)
+  .option("--cache-read <tokens>", "Cache read tokens", toInt, 0)
+  .option("--cache-write <tokens>", "Cache write tokens", toInt, 0)
   .option("--json", "Output as JSON", false)
   .action((opts) => {
     const costs = calculateCost(
