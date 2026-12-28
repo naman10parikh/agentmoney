@@ -19,7 +19,7 @@ export function renderDashboard(tracker: CostTracker): string {
   for (const session of sessions) {
     for (const call of session.calls) {
       const hour = call.timestamp.slice(0, 13); // "2026-03-17T14"
-      if (!hourlyBuckets[hour]) hourlyBuckets[hour] = {};
+      if (!hourlyBuckets[hour]) hourlyBuckets[hour] = Object.create(null); // see getCostByModel
       const model =
         call.model.length > 20 ? call.model.slice(0, 20) : call.model;
       hourlyBuckets[hour][model] =

@@ -89,7 +89,7 @@ function parseStreamedResponse(text: string): ReturnType<typeof parseAnthropicRe
     if (!line.startsWith("data:")) continue;
     let event: Record<string, unknown>;
     try {
-      event = JSON.parse(line.slice(5)) as Record<string, unknown>;
+      event = (JSON.parse(line.slice(5)) ?? {}) as Record<string, unknown>; // a bare null is JSON too
     } catch {
       continue; // "[DONE]" and anything else that is not JSON
     }
@@ -101,7 +101,10 @@ function parseStreamedResponse(text: string): ReturnType<typeof parseAnthropicRe
     }
     if (event.usage) {
       model = event.model ?? model;
-      usage = { ...usage, ...(event.usage as Record<string, unknown>) };
+      const earlier = usage ?? {};
+      usage = { ...earlier, ...(event.usage as Record<string, unknown>) };
+      // The counts are running totals, so a later null or 0 never takes back what an earlier event counted.
+      for (const key of Object.keys(earlier)) usage[key] ||= earlier[key];
     }
   }
   return usage ? parseUsage({ model, usage }) : null;
@@ -194,6 +197,7 @@ export function createProxy(
       // A streamed reply is passed on event by event as it arrives, and a copy is kept to price it at the end.
       let responseBody = "";
       let responseBytes = Buffer.alloc(0);
+      let dropped: unknown;
       if (streamed && upstream.body) {
         res.status(upstream.status);
         res.flushHeaders();
@@ -205,7 +209,11 @@ export function createProxy(
         else res.on("close", stop);
         const decoder = new TextDecoder();
         for (;;) {
-          const { done, value } = await reader.read();
+          // A provider whose connection drops part way still bills what it sent, so that part is priced below.
+          const { done, value } = await reader.read().catch((err: unknown) => {
+            dropped = err;
+            return { done: true as const, value: undefined };
+          });
           if (done) break;
           responseBody += decoder.decode(value, { stream: true });
           res.write(value);
@@ -239,11 +247,12 @@ export function createProxy(
         // Response isn't JSON or doesn't have usage — that's fine
       }
 
+      if (dropped) throw dropped; // the catch below warns and ends the reply
       if (streamed && upstream.body) res.end();
       else res.status(upstream.status).send(responseBytes);
     } catch (err) {
-      // An invalid address is quoted whole in fetch's error, and a query string can carry an API key.
-      const message = (err instanceof Error ? err.message : String(err)).replace(query, "");
+      // fetch quotes an address it refuses whole, and a login or a query string in it can hold a key.
+      const message = (err instanceof Error ? err.message : String(err)).replace(url, "the --target address");
       console.warn(`[agentmoney] Proxy error: ${message}`);
       // A stream that fails part way has already sent its status, so it can only end.
       if (res.headersSent) res.end();

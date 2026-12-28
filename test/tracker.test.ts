@@ -67,6 +67,12 @@ describe("CostTracker", () => {
     expect(byModel["claude-opus-4-6"].calls).toBe(1);
   });
 
+  it.each(["constructor", "__proto__"])("keeps a model named %s in the split by model", (model) => {
+    const tracker = new CostTracker();
+    const { totalCost } = tracker.recordCall({ model, inputTokens: 1000, outputTokens: 500 });
+    expect(Object.entries(tracker.getCostByModel())).toEqual([[model, { calls: 1, cost: totalCost, tokens: 1500 }]]);
+  });
+
   it("aggregates costs by provider", () => {
     const tracker = new CostTracker();
     tracker.startSession();

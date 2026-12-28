@@ -21,6 +21,10 @@ describe("dashboard model names", () => {
     expect(scriptEnds(html)).toBe(scriptEnds(page("plain-model")));
   });
 
+  it("charts the cost of a model named like a property that every object has", () => {
+    expect(page("constructor")).toMatch(/"label":"constructor","data":\[[\d.e-]+\]/);
+  });
+
   it("shows a short name with angle brackets in the call table", () => {
     expect(page("<b>model</b>")).toContain("<td>&#60;b&#62;model&#60;/b&#62;</td>");
   });

@@ -59,3 +59,10 @@ describe("runPricingInSandbox with a call that names no model", () => {
     expect(priceOnHost(calls)).toBeCloseTo(result.totalCost, 10);
   });
 });
+
+describe("runPricingInSandbox with a line break in the key", () => {
+  it("stops before the SDK can print the key in an error", async () => {
+    vi.stubEnv("E2B_API_KEY", "made-up-one\nmade-up-two");
+    await expect(runPricingInSandbox([])).rejects.toThrow("E2B_API_KEY has a line break in it");
+  });
+});

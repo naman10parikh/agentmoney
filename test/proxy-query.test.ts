@@ -38,16 +38,17 @@ describe("query strings through the proxy", () => {
     expect(seen).toEqual(["/v1/models?limit=2&after_id=a%2Fb", "/v1/models"]);
   });
 
-  it("stay out of the error when the target is not a valid address", async () => {
-    const proxy = await startServer(
-      createProxy(new CostTracker(), "no-scheme.example", 0) as unknown as http.RequestListener,
-    );
-    try {
-      const res = await fetch(`${proxy.url}/v1/models?key=made-up-value`);
-      expect(res.status).toBe(502);
-      expect(await res.text()).not.toContain("made-up-value");
-    } finally {
-      proxy.close();
-    }
-  });
+  it.each(["no-scheme.example", "http://bob:made-up-login@127.0.0.1:9"])(
+    "stay out of the error when fetch refuses the target %s, and so does its login",
+    async (target) => {
+      const proxy = await startServer(createProxy(new CostTracker(), target, 0) as unknown as http.RequestListener);
+      try {
+        const res = await fetch(`${proxy.url}/v1/models?key=made-up-value`);
+        expect(res.status).toBe(502);
+        expect(await res.text()).not.toContain("made-up");
+      } finally {
+        proxy.close();
+      }
+    },
+  );
 });

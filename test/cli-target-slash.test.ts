@@ -1,4 +1,4 @@
-/** A proxy target that ends with a slash must still reach the path the app asked for. */
+/** A proxy target that ends with a slash must still reach the path the app asked for, and a login in it is not shown. */
 
 import { describe, it, expect } from "vitest";
 import { spawn } from "node:child_process";
@@ -53,5 +53,21 @@ describe("proxy --target", () => {
       upstream.close();
     }
     expect(seen).toEqual(["/v1/models"]);
+  }, 20_000);
+
+  it("does not show a login in the target when it starts", async () => {
+    const proxy = spawn(
+      process.execPath,
+      ["--import", TSX, resolve("src/index.ts"), "proxy", "--port", "0", "--target", "http://bob:made-up-login@127.0.0.1:9"],
+      { cwd: mkdtempSync(join(tmpdir(), "agentmoney-target-")), stdio: ["ignore", "pipe", "inherit"] },
+    );
+    let out = "";
+    for await (const chunk of proxy.stdout) {
+      out += String(chunk);
+      if (out.includes("Dashboard:")) break; // the line after the target
+    }
+    proxy.kill("SIGKILL");
+    expect(out).toContain("http://127.0.0.1:9");
+    expect(out).not.toContain("made-up");
   }, 20_000);
 });

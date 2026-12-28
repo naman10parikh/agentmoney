@@ -112,10 +112,11 @@ export class CostTracker {
     string,
     { calls: number; cost: number; tokens: number }
   > {
+    // No prototype: the names come from the provider, and "constructor" or "__proto__" is already there on a plain {}.
     const result: Record<
       string,
       { calls: number; cost: number; tokens: number }
-    > = {};
+    > = Object.create(null);
     for (const session of this.state.sessions) {
       for (const call of session.calls) {
         if (!result[call.model]) {

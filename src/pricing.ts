@@ -201,13 +201,8 @@ export function detectProvider(
   model: string,
 ): "anthropic" | "openai" | "google" | "unknown" {
   if (model.includes("claude")) return "anthropic";
-  if (
-    model.includes("gpt") ||
-    model.startsWith("o1") ||
-    model.startsWith("o3") ||
-    model.startsWith("o4")
-  )
-    return "openai";
+  // o1, o3 and o4 at the start of the name, or after a prefix such as "openai/" or "ft:".
+  if (model.includes("gpt") || /(^|[/.:])o[134]/.test(model)) return "openai";
   if (model.includes("gemini")) return "google";
   return "unknown";
 }

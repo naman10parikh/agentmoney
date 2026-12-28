@@ -33,6 +33,7 @@ describe("the in-sandbox pricer", () => {
       { model: "claude-sonnet-4-6-20260301", inputTokens: 1_000, outputTokens: 100 },
       { model: "anthropic/claude-haiku-4-5", inputTokens: 1_000, outputTokens: 100 },
       { model: "a-model-nobody-priced", inputTokens: 1_000, outputTokens: 100, cacheReadTokens: 50 },
+      { model: "constructor", inputTokens: 1_000, outputTokens: 100 }, // a name every plain object already has
     ];
     const dir = mkdtempSync(join(tmpdir(), "agentmoney-pricer-"));
     writeFileSync(join(dir, "pricer.cjs"), buildSandboxPricer());

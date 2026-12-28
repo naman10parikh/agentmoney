@@ -103,6 +103,7 @@ describe("detectProvider", () => {
     expect(detectProvider("o1")).toBe("openai");
     expect(detectProvider("o3")).toBe("openai");
     expect(detectProvider("o4-mini")).toBe("openai");
+    expect(detectProvider("openai/o3")).toBe("openai"); // as a gateway such as OpenRouter names it
   });
 
   it("detects Google models", () => {
