@@ -1,6 +1,6 @@
 {
   "name": "agentmoney",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Track what your AI agents actually spend. Real-time cost monitoring for Claude, OpenAI, and other LLM APIs.",
   "type": "module",
   "main": "dist/index.js",

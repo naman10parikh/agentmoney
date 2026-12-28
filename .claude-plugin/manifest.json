@@ -1,6 +1,6 @@
 {
   "name": "agentmoney",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Real-time cost tracking for Claude, OpenAI, and Gemini API calls. Query costs by model and token count directly from Claude Code.",
   "homepage": "https://github.com/naman10parikh/agentmoney",
   "license": "MIT",

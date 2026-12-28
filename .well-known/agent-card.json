@@ -2,7 +2,7 @@
   "name": "Ledger",
   "description": "Know what your AI costs: pricing and spend for Claude, GPT and Gemini.",
   "url": "https://github.com/naman10parikh/agentmoney",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "provider": {
     "organization": "Naman Parikh",
     "url": "https://github.com/naman10parikh"

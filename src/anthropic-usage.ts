@@ -94,7 +94,7 @@ export async function fetchAnthropicUsage(
       headers: {
         "x-api-key": key,
         "anthropic-version": "2023-06-01",
-        "user-agent": "agentmoney/1.0.0 (https://github.com/naman10parikh/agentmoney)",
+        "user-agent": "agentmoney/1.0.1 (https://github.com/naman10parikh/agentmoney)",
       },
     }).catch((err: Error) => {
       // The address is quoted the same way, and it can hold a login.
