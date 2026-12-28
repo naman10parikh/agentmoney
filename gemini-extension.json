@@ -1,6 +1,6 @@
 {
   "name": "agentmoney",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Know what your AI costs: pricing and spend for Claude, GPT and Gemini.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {

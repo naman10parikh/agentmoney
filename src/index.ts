@@ -35,7 +35,7 @@ const toUsd = (value: string): number =>
 program
   .name("agentmoney")
   .description("Track what your AI agents actually spend.")
-  .version("1.0.0");
+  .version("1.0.1");
 
 // Proxy mode: intercept API calls
 program
@@ -428,7 +428,7 @@ program
 // Default action: show status overview when no subcommand given
 program.action(() => {
   console.log();
-  console.log(chalk.cyan.bold("  agentmoney") + chalk.dim(" v1.0.0"));
+  console.log(chalk.cyan.bold("  agentmoney") + chalk.dim(" v1.0.1"));
   console.log(chalk.dim("  Stop guessing what AI costs you.\n"));
 
   console.log(chalk.white("  Commands:"));

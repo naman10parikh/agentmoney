@@ -92,7 +92,7 @@ function handleInitialize(params: Record<string, unknown>): unknown {
       typeof requested === "string" && PROTOCOL_VERSIONS.includes(requested)
         ? requested
         : PROTOCOL_VERSIONS[0],
-    serverInfo: { name: "agentmoney", version: "1.0.0" },
+    serverInfo: { name: "agentmoney", version: "1.0.1" },
     capabilities: { tools: {} },
   };
 }
