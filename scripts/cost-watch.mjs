@@ -14,12 +14,16 @@ import { join } from "node:path";
 
 const LOG_DIR = ".agentmoney"; // same dir src/logger.ts writes reports to
 
+// A budget that was typed is the one that is checked, or the gate stops: falling back to $1.00 would pass spend that
+// is over it.
 function parseBudget(argv) {
-  const i = argv.indexOf("--budget");
-  const raw = i !== -1 && argv[i + 1] ? argv[i + 1] : "1.00";
-  const budget = Number.parseFloat(raw);
-  if (!Number.isFinite(budget) || budget <= 0) {
-    console.error(`cost-watch: invalid --budget "${raw}" (need a positive USD number)`);
+  if (argv.length === 0) return 1;
+  const [name, raw = "", ...rest] = argv[0].startsWith("--budget=")
+    ? ["--budget", argv[0].slice("--budget=".length), ...argv.slice(1)]
+    : argv;
+  const budget = /^(\d+(\.\d*)?|\.\d+)$/.test(raw) ? Number(raw) : 0;
+  if (name !== "--budget" || rest.length > 0 || !(budget > 0)) {
+    console.error(`cost-watch: cannot read "${argv.join(" ")}" (use --budget and a positive USD number, such as 1.00)`);
     process.exit(1);
   }
   return budget;
@@ -50,7 +54,11 @@ try {
   process.exit(1);
 }
 
-const total = Number(report.totalCost ?? 0);
+const total = report.totalCost;
+if (typeof total !== "number" || !Number.isFinite(total)) {
+  console.error(`cost-watch: ${reportPath} has no total that can be read, so the budget was not checked`);
+  process.exit(1);
+}
 const calls = Number(report.totalCalls ?? 0);
 const byModel = report.costByModel ?? {};
 const topModel = Object.entries(byModel).sort((a, b) => b[1].cost - a[1].cost)[0];
@@ -61,6 +69,7 @@ if (topModel) {
   console.log(`  top:     ${topModel[0]} ($${topModel[1].cost.toFixed(4)}, ${topModel[1].calls} calls)`);
 }
 console.log(`  budget:  $${budget.toFixed(2)}`);
+for (const warning of report.warnings ?? []) console.log(`  warning: ${warning}`);
 
 if (total > budget) {
   console.error(`  verdict: BREACH — $${total.toFixed(4)} > $${budget.toFixed(2)} budget cap`);

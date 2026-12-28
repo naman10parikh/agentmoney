@@ -23,5 +23,5 @@ Follow `skills/cost-investigation/SKILL.md` for the full order.
 ## What you return
 
 Total spend and its source (Usage API or local log), the top model and session with their share, the cache saving
-in dollars, and one guardrail. Say which numbers are measured and which are estimates (unknown models are priced at
-$3 in and $15 out per million tokens).
+in dollars, and one guardrail. Say which numbers are measured and which are estimates: a `note` on a call and
+`warnings` in a report mark them (unknown models are priced at $3 in and $15 out per million tokens).

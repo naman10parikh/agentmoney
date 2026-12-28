@@ -23,6 +23,7 @@ if (size > MAX) lines = lines.slice(1); // the first line may be cut
 const today = new Date().toISOString().slice(0, 10);
 let calls = 0, total = 0, todayCalls = 0, todayCost = 0;
 const byModel = Object.create(null); // a model can be named "constructor", which is already there on a plain {}
+const estimated = new Set(); // models that the log marks as not priced at their own listed rate
 for (const line of lines) {
   if (!line.trim()) continue;
   let call;
@@ -35,6 +36,7 @@ for (const line of lines) {
   calls += 1;
   total += cost;
   byModel[call.model ?? "unknown"] = (byModel[call.model ?? "unknown"] ?? 0) + cost;
+  if (call.note) estimated.add(call.model ?? "unknown");
   if (String(call.timestamp ?? "").startsWith(today)) {
     todayCalls += 1;
     todayCost += cost;
@@ -48,8 +50,13 @@ const top = Object.entries(byModel)
   .map(([model, cost]) => `${model} $${cost.toFixed(4)}`)
   .join(", ");
 const scope = size > MAX ? "in the newest 2 MB of" : "in";
+const others = estimated.size > 3 ? ` and ${estimated.size - 3} more` : "";
+const caution =
+  estimated.size > 0
+    ? `Only an estimate, not at a listed rate: ${[...estimated].slice(0, 3).join(", ")}${others}. `
+    : "";
 const context =
   `agentmoney: ${calls} API calls ${scope} .agentmoney/calls.jsonl cost $${total.toFixed(4)}; ` +
-  `today $${todayCost.toFixed(4)} over ${todayCalls} calls. Top models: ${top}. ` +
+  `today $${todayCost.toFixed(4)} over ${todayCalls} calls. Top models: ${top}. ${caution}` +
   "Ask the cost-analyst sub-agent or run `agentmoney usage` (needs an Admin API key) for the provider's numbers.";
 process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }));

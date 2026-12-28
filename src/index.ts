@@ -7,7 +7,7 @@ import { createProxy } from "./proxy.js";
 import { printDashboard, printSummary, printJson } from "./reporter.js";
 import { logCall, reportDates, writeReport, writeMarkdownReport } from "./logger.js";
 import { hasLoggedCalls } from "./logger.js";
-import { calculateCost, detectProvider, listModels } from "./pricing.js";
+import { calculateCost, detectProvider, listModels, priceNote, priceNotes } from "./pricing.js";
 import { adminKeyFromEnv, fetchAnthropicUsage, printUsageReport } from "./anthropic-usage.js";
 import { search as memorySearch } from "./memory-search.js";
 import type { SandboxCallInput } from "./sandbox-runner.js";
@@ -53,7 +53,7 @@ program
       console.error(chalk.red("\n  Error: --alert must be an amount in USD, such as 5.00.\n"));
       process.exit(1);
     }
-    const alerts = opts.alert
+    const alerts = opts.alert !== undefined // 0 is an amount too: warn from the first cent
       ? [
           {
             type: "session" as const,
@@ -96,7 +96,7 @@ program
       console.log(
         `  API:       ${chalk.green(`http://localhost:${opts.port}/costs`)}`,
       );
-      if (opts.alert) {
+      if (opts.alert !== undefined) {
         console.log(
           `  Alert:     ${chalk.yellow(`$${opts.alert} per session`)}`,
         );
@@ -146,10 +146,11 @@ program
       opts.cacheRead,
       opts.cacheWrite,
     );
+    const note = priceNote(opts.model);
 
     if (opts.json) {
       console.log(
-        JSON.stringify({ model: opts.model, ...opts, ...costs }, null, 2),
+        JSON.stringify({ model: opts.model, ...opts, ...costs, note }, null, 2),
       );
       return;
     }
@@ -170,6 +171,7 @@ program
     console.log(
       `  ${chalk.bold(`Total:      $${costs.totalCost.toFixed(6)}`)}`,
     );
+    if (note) console.log(chalk.yellow(`  Note:       ${note}`));
     console.log();
   });
 
@@ -194,6 +196,8 @@ program
       `  Per call:   $${perCall.totalCost.toFixed(6)} (${opts.avgInput} in / ${opts.avgOutput} out)`,
     );
     console.log(`  ${chalk.bold(`Estimated:  $${total.toFixed(4)}`)}`);
+    const note = priceNote(opts.model);
+    if (note) console.log(chalk.yellow(`  Note:       ${note}`));
     console.log();
   });
 
@@ -405,9 +409,10 @@ program
       const { runPricingInSandbox, priceOnHost } = await import("./sandbox-runner.js");
       const result = await runPricingInSandbox(calls);
       const hostTotal = priceOnHost(calls);
+      const notes = priceNotes(calls.map((call) => String(call.model ?? "unknown")));
 
       if (opts.json) {
-        console.log(JSON.stringify({ ...result, hostTotal }, null, 2));
+        console.log(JSON.stringify({ ...result, hostTotal, notes }, null, 2));
         return;
       }
 
@@ -415,6 +420,7 @@ program
       console.log(`  Boot:       ${result.bootMs}ms   Run: ${result.runMs}ms   Exit: ${result.exitCode}`);
       console.log(`  In-sandbox: ${chalk.bold(`$${result.totalCost.toFixed(6)}`)}`);
       console.log(`  Host check: $${hostTotal.toFixed(6)}`);
+      for (const [model, note] of Object.entries(notes)) console.log(chalk.yellow(`  Note:       ${model}: ${note}`));
       console.log();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -116,6 +116,7 @@ export function renderDashboard(tracker: CostTracker): string {
     .card-value.green { color: #4ade80; }
     .card-value.yellow { color: #fbbf24; }
     .card-value.red { color: #f87171; }
+    .warning { color: #fbbf24; font-size: 14px; margin-bottom: 16px; overflow-wrap: anywhere; }
     .charts {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -167,6 +168,7 @@ export function renderDashboard(tracker: CostTracker): string {
       <div class="card-value">${sessions.length}</div>
     </div>
   </div>
+  ${tracker.getWarnings().map((warning) => `<p class="warning">Warning: ${esc(warning)}</p>`).join("")}
 
   <div class="charts">
     <div class="chart-box full">

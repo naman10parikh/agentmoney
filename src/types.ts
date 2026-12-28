@@ -14,6 +14,7 @@ export interface ApiCall {
   durationMs: number;
   endpoint: string;
   sessionId: string;
+  note?: string; // only when the price is not the model's own listed rate
 }
 
 export interface Session {
@@ -48,5 +49,6 @@ export interface TrackerState {
   sessions: Session[];
   currentSession: Session | null;
   alerts: CostAlert[];
+  unpriced: Record<string, number>; // replies without a readable token count, by path
   startedAt: string;
 }

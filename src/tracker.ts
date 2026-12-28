@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { calculateCost, detectProvider } from "./pricing.js";
+import { calculateCost, detectProvider, priceNote, priceNotes } from "./pricing.js";
 import type { ApiCall, Session, TrackerState, CostAlert } from "./types.js";
+
+const alertText = (session: Session, alert: CostAlert): string =>
+  `Session cost $${session.totalCost.toFixed(4)} exceeded $${alert.threshold} threshold`;
 
 export class CostTracker {
   private state: TrackerState;
@@ -10,6 +13,7 @@ export class CostTracker {
       sessions: [],
       currentSession: null,
       alerts,
+      unpriced: Object.create(null), // see getCostByModel
       startedAt: new Date().toISOString(),
     };
   }
@@ -54,6 +58,7 @@ export class CostTracker {
       params.cacheWrite1hTokens ?? 0,
     );
 
+    const note = priceNote(params.model);
     const call: ApiCall = {
       id: randomUUID().slice(0, 8),
       timestamp: new Date().toISOString(),
@@ -67,6 +72,7 @@ export class CostTracker {
       durationMs: params.durationMs ?? 0,
       endpoint: params.endpoint ?? "/v1/messages",
       sessionId: session.id,
+      ...(note && { note }),
     };
 
     session.calls.push(call);
@@ -81,15 +87,41 @@ export class CostTracker {
     return call;
   }
 
+  /** A reply that the provider may charge for, but that carried no token count that can be read. */
+  recordUnpriced(endpoint: string): void {
+    this.state.unpriced[endpoint] = (this.state.unpriced[endpoint] ?? 0) + 1;
+  }
+
+  private passedAlerts(session: Session): CostAlert[] {
+    // An alert at $0 is about the first cent, not about a session that has spent nothing.
+    const cost = session.totalCost;
+    return this.state.alerts.filter((a) => a.type === "session" && cost > 0 && cost >= a.threshold);
+  }
+
   private checkAlerts(session: Session): void {
-    for (const alert of this.state.alerts) {
-      if (alert.type === "session" && session.totalCost >= alert.threshold) {
-        const action = alert.action === "pause" ? "PAUSING" : "WARNING";
-        console.warn(
-          `[agentmoney] ${action}: Session cost $${session.totalCost.toFixed(4)} exceeded $${alert.threshold} threshold`,
-        );
-      }
+    for (const alert of this.passedAlerts(session)) {
+      const action = alert.action === "pause" ? "PAUSING" : "WARNING";
+      console.warn(`[agentmoney] ${action}: ${alertText(session, alert)}`);
     }
+  }
+
+  /**
+   * What must stand beside the total on every screen and in every report, or the total looks safer than it is: alerts
+   * that a session has passed, replies that were not priced, and models that are not in the rate table.
+   */
+  getWarnings(): string[] {
+    const alerts = this.state.sessions.flatMap((s) => this.passedAlerts(s).map((a) => alertText(s, a)));
+    const paths = Object.entries(this.state.unpriced).sort((a, b) => b[1] - a[1]);
+    const count = paths.reduce((sum, [, n]) => sum + n, 0);
+    const listed = paths.slice(0, 3).map(([path, n]) => `${path}: ${n}`);
+    if (paths.length > 3) listed.push(`and ${paths.length - 3} more`);
+    const unpriced =
+      `${count === 1 ? "1 reply" : `${count} replies`} carried no token count that could be read, so what ` +
+      `${count === 1 ? "it" : "they"} cost is not in this total (${listed.join(", ")}).`;
+    const notes = Object.entries(priceNotes(Object.keys(this.getCostByModel()))).map(
+      ([model, note]) => `${model.length > 40 ? `${model.slice(0, 37)}...` : model}: ${note}`,
+    );
+    return [...alerts, ...(count > 0 ? [unpriced] : []), ...notes];
   }
 
   getCurrentSession(): Session | null {
