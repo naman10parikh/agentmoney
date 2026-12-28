@@ -41,6 +41,13 @@ function costQuery(models: string[]): CostAnswer[] {
     });
 }
 
+it("sends a long answer whole before it leaves", () => {
+  const method = "y".repeat(200_000);
+  const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method }) + "\n";
+  const out = execFileSync(process.execPath, [TSX, SERVER], { input, encoding: "utf8" });
+  expect(JSON.parse(out)).toMatchObject({ id: 1, error: { message: `Method not found: ${method}` } });
+}, 30_000);
+
 describe("cost_query", () => {
   it("calls a match exact only when the name is a listed model", () => {
     const exact: Array<[string, string]> = [

@@ -244,10 +244,7 @@ function main(): void {
       }
     }
   });
-
-  process.stdin.on("end", () => {
-    process.exit(0);
-  });
+  // No process.exit at the end of the input: it cuts off a long answer that is still on its way through a pipe.
 }
 
 main();
