@@ -1,9 +1,10 @@
 // Single-file HTML dashboard served by the proxy at GET /dashboard
 import type { CostTracker } from "./tracker.js";
 
-// Model names come from the upstream reply, so they are escaped before they go into the page.
-const esc = (text: string): string =>
-  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Model names and token counts come from the upstream reply, so they are escaped before they go into the page. A count
+// is a number only by our types: a provider can send any text there.
+const esc = (value: unknown): string =>
+  String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // JSON for an inline script: an escaped "<" cannot close the script element.
 const scriptJson = (value: unknown): string =>
   JSON.stringify(value).replace(/</g, "\\u003c");
@@ -87,7 +88,7 @@ export function renderDashboard(tracker: CostTracker): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>agentmoney — dashboard</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js" integrity="sha256-KBLLiCX9xXRp6y97sFXpQpJE5ZmSBRHuR36ChJm2Mss=" crossorigin="anonymous"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -205,11 +206,11 @@ export function renderDashboard(tracker: CostTracker): string {
             (c) => `<tr>
           <td class="mono">${c.timestamp.slice(11, 19)}</td>
           <td>${esc(c.model.length > 25 ? c.model.slice(0, 22) + "..." : c.model)}</td>
-          <td class="mono">${c.inputTokens.toLocaleString()}</td>
-          <td class="mono">${c.outputTokens.toLocaleString()}</td>
-          <td class="mono">${(c.cacheReadTokens + c.cacheWriteTokens).toLocaleString()}</td>
+          <td class="mono">${esc(c.inputTokens.toLocaleString())}</td>
+          <td class="mono">${esc(c.outputTokens.toLocaleString())}</td>
+          <td class="mono">${esc((c.cacheReadTokens + c.cacheWriteTokens).toLocaleString())}</td>
           <td class="mono">$${c.totalCost.toFixed(6)}</td>
-          <td class="mono">${c.sid}</td>
+          <td class="mono">${esc(c.sid)}</td>
         </tr>`,
           )
           .join("")}
@@ -241,7 +242,7 @@ export function renderDashboard(tracker: CostTracker): string {
       type: 'bar',
       data: {
         labels: ${JSON.stringify(dayLabels.length > 0 ? dayLabels : [new Date().toISOString().slice(0, 10)])},
-        datasets: ${JSON.stringify(agentDatasets.length > 0 ? agentDatasets : [{ label: "No data yet", data: [0], backgroundColor: "#6366f1" }])}
+        datasets: ${scriptJson(agentDatasets.length > 0 ? agentDatasets : [{ label: "No data yet", data: [0], backgroundColor: "#6366f1" }])}
       },
       options: {
         responsive: true,

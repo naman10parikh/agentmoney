@@ -74,7 +74,8 @@ describe("rules for any input", () => {
       });
       const session = tracker.startSession();
       await new Promise((done) => {
-        const req = Object.assign(new http.IncomingMessage(new Socket()), { method: "POST", url: "/v1/messages" });
+        const call = { method: "POST", url: "/v1/messages", headers: { host: "localhost" } };
+        const req = Object.assign(new http.IncomingMessage(new Socket()), call);
         proxy(req, Object.assign(new http.ServerResponse(req), { end: done }));
       });
       const total = tracker.getTotalCost();
