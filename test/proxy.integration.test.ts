@@ -15,6 +15,7 @@ import http from "node:http";
 import { describe, it, expect, afterAll } from "vitest";
 import { CostTracker } from "../src/tracker.js";
 import { createProxy } from "../src/proxy.js";
+import type { ApiCall } from "../src/types.js";
 import type { AddressInfo } from "node:net";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -93,6 +94,21 @@ async function httpGet(url: string): Promise<string> {
     req.on("error", reject);
     req.end();
   });
+}
+
+/** Stream one reply through a proxy of its own, and return the calls that proxy recorded. */
+async function recordStream(send: (res: http.ServerResponse) => void): Promise<ApiCall[]> {
+  const upstream = await startServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    send(res);
+  });
+  const own = new CostTracker();
+  const { calls } = own.startSession("one-stream");
+  const proxy = await startServer(createProxy(own, upstream.url, 0) as unknown as http.RequestListener);
+  await httpPost(`${proxy.url}/v1/messages`, {});
+  proxy.close();
+  upstream.close();
+  return calls;
 }
 
 // ── mock upstream response (Anthropic-shaped) ───────────────────────────────
@@ -319,6 +335,24 @@ describe("proxy integration — real round-trip", () => {
     expect(body).toBe(ANTHROPIC_STREAM);
     expect(own.getTotalCalls()).toBe(1);
     expect(own.getCurrentSession()!.calls[0]!.outputTokens).toBe(7);
+  });
+
+  it.each([
+    ["its last event gives the input tokens as null", ANTHROPIC_STREAM.replace('{"output_tokens":7}', '{"input_tokens":null,"output_tokens":7}')],
+    ["its last event gives the input tokens as 0", ANTHROPIC_STREAM.replace('{"output_tokens":7}', '{"input_tokens":0,"output_tokens":7}')],
+    ["one of its lines is only null", `data: null\n\n${ANTHROPIC_STREAM}`],
+  ])("prices the whole streamed reply when %s", async (_when, stream) => {
+    const [call] = await recordStream((res) => res.end(stream));
+    expect(call).toMatchObject({ inputTokens: 20, outputTokens: 7 });
+  });
+
+  it("prices the events that arrived when the provider's connection drops part way", async () => {
+    const [head] = ANTHROPIC_STREAM.split("\n\n");
+    const [call] = await recordStream((res) => {
+      res.write(`${head}\n\n`);
+      setTimeout(() => res.destroy(), 50); // once the proxy has read the event
+    });
+    expect(call).toMatchObject({ inputTokens: 20, outputTokens: 1 });
   });
 
   it("GET /dashboard refreshes before it draws the charts, and says offline that they need the internet", async () => {

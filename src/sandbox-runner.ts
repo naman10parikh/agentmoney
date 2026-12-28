@@ -50,13 +50,15 @@ export interface SandboxRunResult {
 export async function runPricingInSandbox(
   calls: SandboxCallInput[],
 ): Promise<SandboxRunResult> {
-  const apiKey = process.env["E2B_API_KEY"];
+  const apiKey = process.env["E2B_API_KEY"]?.trim();
   if (!apiKey) {
     throw new Error(
       "E2B_API_KEY is required for sandbox-run (add it to .env). " +
         "Get one at https://e2b.dev/dashboard.",
     );
   }
+  // The SDK sends it as a header, and fetch quotes a header value it refuses: stop here, before an error prints the key.
+  if (/[\r\n]/.test(apiKey)) throw new Error("E2B_API_KEY has a line break in it. Set it to one key, on one line.");
 
   const bootStart = Date.now();
   // Firecracker microVM, isolated FS + network. ~150ms cold start.

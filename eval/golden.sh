@@ -148,10 +148,11 @@ console.log(c.reduce((s, [m, i, o, r]) => s + calculateCost(m, i, o, r).totalCos
     ok "memory-search-finds-a-learned-rule"
   else bad "memory-search-finds-a-learned-rule" "no memory/LEARNINGS.md hit"; fi
 
-  # G12: the plugin's SessionStart hook sums a project's call log, and stays silent where there is none.
+  # G12: the plugin's SessionStart hook sums a project's call log, whatever a model is called, and stays silent where
+  # there is none.
   TODAY="$(date -u +%Y-%m-%d)"
   printf '%s\n' "{\"model\":\"claude-sonnet-4-6\",\"totalCost\":0.03,\"timestamp\":\"${TODAY}T10:00:00Z\"}" \
-    '{"model":"gpt-4o","totalCost":0.011,"timestamp":"2026-01-01T00:00:00Z"}' > "$TMP/proj/.agentmoney/calls.jsonl"
+    '{"model":"constructor","totalCost":0.011,"timestamp":"2026-01-01T00:00:00Z"}' > "$TMP/proj/.agentmoney/calls.jsonl"
   H1="$(HOME="$TMP" CLAUDE_PROJECT_DIR="$TMP/proj" node "$ROOT/hooks/spend-summary.mjs" 2>&1)"
   H2="$(HOME="$TMP" CLAUDE_PROJECT_DIR="$TMP/none" node "$ROOT/hooks/spend-summary.mjs" 2>&1)"
   CTX="$(printf '%s' "$H1" | python3 -c "import json,sys; print(json.load(sys.stdin)['hookSpecificOutput']['additionalContext'])" 2>/dev/null)"

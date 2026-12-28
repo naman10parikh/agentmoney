@@ -75,6 +75,9 @@ export async function fetchAnthropicUsage(
   adminKey: string,
   days: number,
 ): Promise<UsageSummary[]> {
+  const key = adminKey.trim();
+  // fetch quotes a header value it refuses, so a key with a line break in it must stop here, before an error prints it.
+  if (/[\r\n]/.test(key)) throw new Error("ANTHROPIC_ADMIN_KEY has a line break in it. Set it to one key, on one line.");
   const base = (process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com").replace(/\/+$/, "");
   const today = Date.parse(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
   const startingAt = new Date(today - (days - 1) * DAY_MS).toISOString();
@@ -89,10 +92,13 @@ export async function fetchAnthropicUsage(
       (page ? `&page=${encodeURIComponent(page)}` : "");
     const response = await fetch(`${base}/v1/organizations/usage_report/messages?${query}`, {
       headers: {
-        "x-api-key": adminKey,
+        "x-api-key": key,
         "anthropic-version": "2023-06-01",
         "user-agent": "agentmoney/1.0.0 (https://github.com/naman10parikh/agentmoney)",
       },
+    }).catch((err: Error) => {
+      // The address is quoted the same way, and it can hold a login.
+      throw new Error(err.message.replace(base, "ANTHROPIC_BASE_URL"));
     });
 
     if (!response.ok) {

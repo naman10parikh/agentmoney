@@ -22,7 +22,7 @@ if (size > MAX) lines = lines.slice(1); // the first line may be cut
 
 const today = new Date().toISOString().slice(0, 10);
 let calls = 0, total = 0, todayCalls = 0, todayCost = 0;
-const byModel = {};
+const byModel = Object.create(null); // a model can be named "constructor", which is already there on a plain {}
 for (const line of lines) {
   if (!line.trim()) continue;
   let call;

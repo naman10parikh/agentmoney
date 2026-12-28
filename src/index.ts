@@ -83,7 +83,8 @@ program
       console.log(
         `  Proxy:     ${chalk.green(`http://localhost:${opts.port}`)}`,
       );
-      console.log(`  Target:    ${chalk.dim(opts.target)}`);
+      // A login in the address stays off the screen.
+      console.log(`  Target:    ${chalk.dim(opts.target.replace(/^(\w+:\/\/)?[^/]*@/, "$1"))}`);
       console.log(
         `  Dashboard: ${chalk.green(`http://localhost:${opts.port}/dashboard`)}`,
       );

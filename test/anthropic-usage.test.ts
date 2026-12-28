@@ -6,7 +6,7 @@
 
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { adminKeyFromEnv, fetchAnthropicUsage } from "../src/anthropic-usage.js";
 
 const requests: Array<{ url: string; key: string | undefined }> = [];
@@ -67,6 +67,21 @@ describe("agentmoney usage", () => {
       if (before === undefined) delete process.env.ANTHROPIC_BASE_URL;
       else process.env.ANTHROPIC_BASE_URL = before;
     }
+  });
+
+  it("does not print a key with a line break in it", async () => {
+    // fetch refuses such a header before it sends anything, and its error quotes the value.
+    const error = await fetchAnthropicUsage("made-up-one\nmade-up-two", 1).catch((err: Error) => err.message);
+    expect(error).toContain("ANTHROPIC_ADMIN_KEY has a line break in it");
+    expect(error).not.toContain("made-up");
+  });
+
+  it("does not print a login in the address", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "http://bob:made-up-login@127.0.0.1:9"); // fetch refuses it, so nothing is sent
+    const error = await fetchAnthropicUsage("k", 1).catch((err: Error) => err.message);
+    vi.unstubAllEnvs();
+    expect(error).toContain("ANTHROPIC_BASE_URL");
+    expect(error).not.toContain("made-up");
   });
 
   it("sends only an admin key", () => {

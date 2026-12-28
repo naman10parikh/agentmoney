@@ -36,7 +36,7 @@ const RATES = ${JSON.stringify(sandboxRates())};
 const KEYS = Object.keys(RATES).sort((a, b) => b.length - a.length);
 function rate(model) {
   const m = String(model);
-  if (RATES[m]) return RATES[m];
+  if (Object.hasOwn(RATES, m)) return RATES[m];
   for (const k of KEYS) if (m.startsWith(k)) return RATES[k];
   for (const k of KEYS) if (m.includes(k)) return RATES[k];
   return { in: 3, out: 15, cacheRead: 0, cacheWrite: 0 };
