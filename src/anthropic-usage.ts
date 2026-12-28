@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import { calculateCost } from "./pricing.js";
+import { calculateCost, priceNote, priceNotes } from "./pricing.js";
 
 // The Anthropic Usage API: GET /v1/organizations/usage_report/messages, read with an Admin API key.
 // Docs: https://platform.claude.com/docs/en/api/beta/organization/usage_report/retrieve_messages
@@ -28,7 +28,7 @@ export interface UsageSummary {
   totalOutputTokens: number;
   totalCacheReadTokens: number;
   totalCacheWriteTokens: number;
-  byModel: Record<string, { cost: number; tokens: number }>;
+  byModel: Record<string, { cost: number; tokens: number; note?: string }>; // a note when the rate is not its own
 }
 
 const DAY_MS = 86_400_000;
@@ -61,7 +61,8 @@ function priceRow(summary: UsageSummary, row: UsageReportRow): void {
   summary.totalOutputTokens += output;
   summary.totalCacheReadTokens += cacheRead;
   summary.totalCacheWriteTokens += write5m + write1h;
-  const entry = summary.byModel[model] ?? { cost: 0, tokens: 0 };
+  const note = priceNote(model);
+  const entry = summary.byModel[model] ?? { cost: 0, tokens: 0, ...(note && { note }) };
   entry.cost += cost;
   entry.tokens += tokens;
   summary.byModel[model] = entry;
@@ -206,4 +207,7 @@ export function printUsageReport(summaries: UsageSummary[]): void {
   }
 
   console.log();
+  const notes = Object.entries(priceNotes(Object.keys(allModels)));
+  for (const [model, note] of notes) console.log(chalk.yellow(`  Note: ${model}: ${note}`));
+  if (notes.length > 0) console.log();
 }

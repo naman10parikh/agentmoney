@@ -21,7 +21,7 @@
  *   Returns JSON text with inputCost, outputCost, cacheCost, totalCost (all in USD).
  */
 
-import { calculateCost, detectProvider, matchModel } from "./pricing.js";
+import { calculateCost, detectProvider, matchModel, priceNote } from "./pricing.js";
 
 // ── JSON-RPC types (minimal) ─────────────────────────────────────────────────
 
@@ -46,7 +46,8 @@ const COST_QUERY_TOOL = {
   description:
     "Calculate the USD cost of an LLM API call. " +
     "Prices the Claude, OpenAI and Gemini models agentmoney knows (`agentmoney models` lists them); " +
-    "an unknown model is estimated at $3 in and $15 out per million tokens. " +
+    "an unknown model is estimated at $3 in and $15 out per million tokens, and its cache reads count as $0. " +
+    "Read `note`: it says when the price is not the model's own listed rate. " +
     "Returns itemised input, output, cache, and total costs.",
   inputSchema: {
     type: "object",
@@ -142,14 +143,6 @@ function handleToolCall(params: Record<string, unknown>): unknown {
 
   const provider = detectProvider(model);
   const match = matchModel(model);
-  let note = "Unknown model — estimated at Sonnet-tier ($3/$15 per MTok).";
-  if (match?.exact) {
-    note = "Exact pricing match.";
-  } else if (match) {
-    note =
-      `Not in the rate table: priced at the rate of ${match.key}, the closest listed name. ` +
-      "Check the provider's rate before you trust this total.";
-  }
 
   const result = {
     model,
@@ -165,7 +158,7 @@ function handleToolCall(params: Record<string, unknown>): unknown {
     cacheCost: costs.cacheCost,
     totalCost: costs.totalCost,
     currency: "USD",
-    note,
+    note: priceNote(model) ?? "Exact pricing match.",
   };
 
   return {

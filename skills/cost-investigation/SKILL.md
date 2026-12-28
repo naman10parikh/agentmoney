@@ -22,7 +22,8 @@ encoding it stops every cost post-mortem from being improvised.
    an admin key, say so and work from the proxy logs.
 2. **Attribute via the proxy logs.** Read `.agentmoney/calls.jsonl` and the daily
    `report-YYYY-MM-DD.{json,md}` files. Group spend by model and by session to find
-   the single biggest contributor. If no proxy data exists, tell the user to route
+   the single biggest contributor. Read the report's `warnings` first: they name the replies that were not priced
+   and the models priced at a rate that is not their own. If no proxy data exists, tell the user to route
    traffic through `agentmoney proxy --port 8999` going forward so the next bill is
    attributable.
 3. **Quantify cache savings.** For the top sessions, compare `cacheReadTokens` vs raw

@@ -50,11 +50,14 @@ agent is told the total spend, today's spend and the top models. Silent otherwis
 - Model names match exactly first, then by prefix (a date suffix such as `-20260301`), then by containment (a
   provider prefix such as `anthropic/`), longest name first.
 - An unknown model is estimated at $3 in and $15 out per million tokens, and never raises an error. Its cache tokens
-  are counted as $0.
+  are counted as $0 (only `usage` charges its one-hour cache writes, at $6).
 - A newer model can match an older, shorter name: `claude-opus-4-8` takes the `claude-opus-4` rate of $15 and $75.
-  `cost_query` then answers `known: false` and names the rate it used in `matchedModel` and `note`; `calc` and
-  `estimate` give no warning. Before you trust a total, check that `agentmoney models` lists that version (a date
-  suffix is fine).
+- Both get a note (`priceNote` in `src/pricing.ts`) wherever the price is shown: `note` in `calc`, `estimate`, `usage`,
+  `cost_query` (which also answers `known: false`) and `calls.jsonl`, `notes` in `sandbox-run`, and `warnings` in
+  `/costs`, `/health` and the reports. Before you trust such a total, check the provider's rate.
+- The proxy never shows a bare total when it knows better. `getWarnings()` in `src/tracker.ts` lists each alert that a
+  session has passed, the replies that carried no readable token count (they are not in the total) and the notes above.
+  Every screen and report prints that list: a new one must, too.
 - `usage` prices the Usage API's tokens with the same engine. A one-hour cache write costs twice the input rate;
   web search and code execution charges are not included.
 

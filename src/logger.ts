@@ -74,6 +74,11 @@ function withOtherRuns(current: CostTracker, date: string): CostTracker {
   return day;
 }
 
+// What this run knows (alerts, replies it could not price) and the notes for every model of the day.
+const dayWarnings = (current: CostTracker, day: CostTracker): string[] => [
+  ...new Set([...current.getWarnings(), ...day.getWarnings()]),
+];
+
 export function writeReport(current: CostTracker, date = today()): string {
   ensureLogDir();
   const tracker = withOtherRuns(current, date);
@@ -84,6 +89,7 @@ export function writeReport(current: CostTracker, date = today()): string {
     generatedAt: new Date().toISOString(),
     totalCost: tracker.getTotalCost(),
     totalCalls: tracker.getTotalCalls(),
+    warnings: dayWarnings(current, tracker),
     costByModel: tracker.getCostByModel(),
     costByProvider: tracker.getCostByProvider(),
     sessions: tracker.getAllSessions().map((s) => ({
@@ -111,6 +117,7 @@ export function writeMarkdownReport(current: CostTracker, date = today()): strin
   md += `| Total cost | $${tracker.getTotalCost().toFixed(4)} |\n`;
   md += `| Total calls | ${tracker.getTotalCalls()} |\n`;
   md += `| Sessions | ${tracker.getAllSessions().length} |\n\n`;
+  for (const warning of dayWarnings(current, tracker)) md += `> **Warning:** ${warning}\n\n`;
 
   md += `## By model\n\n`;
   md += `| Model | Calls | Cost | Tokens |\n|-------|-------|------|--------|\n`;

@@ -19,6 +19,12 @@ function bar(value: number, max: number, width: number): string {
   return chalk.green("█".repeat(filled)) + chalk.dim("░".repeat(empty));
 }
 
+function printWarnings(tracker: CostTracker): void {
+  const warnings = tracker.getWarnings();
+  for (const warning of warnings) console.log(chalk.yellow(`  Warning: ${warning}`));
+  if (warnings.length > 0) console.log();
+}
+
 export function printDashboard(tracker: CostTracker): void {
   const totalCost = tracker.getTotalCost();
   const totalCalls = tracker.getTotalCalls();
@@ -47,6 +53,7 @@ export function printDashboard(tracker: CostTracker): void {
   }
 
   console.log();
+  printWarnings(tracker); // printed again each time: the refresh wiped the line that came when an alert was passed
 
   // Per-model breakdown
   if (Object.keys(byModel).length > 0) {
@@ -94,6 +101,7 @@ export function printSummary(tracker: CostTracker): void {
   console.log(`  Total calls:     ${totalCalls}`);
   console.log(`  Sessions:        ${sessions.length}`);
   console.log();
+  printWarnings(tracker);
 
   if (Object.keys(byProvider).length > 0) {
     console.log(chalk.dim("  By provider:"));

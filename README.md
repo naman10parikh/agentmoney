@@ -148,6 +148,8 @@ agentmoney summary
   Total calls:     8
   Sessions:        1
 
+  Warning: Session cost $0.2812 exceeded $0.05 threshold
+
   By provider:
     anthropic       $0.2702  (7 calls)
     openai          $0.0110  (1 calls)
@@ -195,8 +197,13 @@ The proxy passes a streamed reply on to your app event by event, as it arrives. 
 once the stream ends: Anthropic's `message_start` and `message_delta`, or OpenAI's last chunk. An OpenAI
 stream carries usage only when the request sets `stream_options.include_usage`; without it, the call is not priced.
 
-`--alert <usd>` prints a warning each time a session's cost passes the threshold. Stop the proxy with Ctrl+C and it
-prints a summary and writes the day's reports.
+A total can look safer than it is, so the terminal, the web dashboard, `/costs`, `/health` and the reports show a warning beside it:
+
+- for a session whose cost has passed `--alert <usd>`, from the call that passes it until you stop the proxy
+- for replies that carried no token count, such as that OpenAI stream: how many, and on which path
+- for a model that is not in the rate table: which rate was used instead
+
+Stop the proxy with Ctrl+C and it prints a summary and writes the day's reports.
 
 ### Reports
 
@@ -254,7 +261,9 @@ historical trends and budget limits.
 
 USD per million tokens, as of March 2026, from each provider's pricing page. Names match exactly, then by prefix
 (a date suffix such as `claude-sonnet-4-6-20260301`), then by containment (a provider prefix such as
-`anthropic/claude-sonnet-4-6`). An unknown model is estimated at $3 in and $15 out. Where a provider publishes no
+`anthropic/claude-sonnet-4-6`). An unknown model is estimated at $3 in and $15 out, and its cache reads count as $0, so
+a long cached session costs more than it shows. A newer version of a listed model takes the closest listed rate. Every
+command, screen and report puts a note beside such a price. Where a provider publishes no
 cache rate (a dash below), cache tokens are charged at the input rate. `agentmoney models` prints the input and output rates (not the cache rates), and
 the nightly loop flags the rates for a check when they are more than 90 days old.
 

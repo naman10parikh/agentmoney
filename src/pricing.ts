@@ -155,6 +155,29 @@ export function matchModel(
   return { key, exact };
 }
 
+/**
+ * What must stand beside a price that is not the model's own listed rate, or undefined when it is. An unknown model's
+ * cache tokens cost $0 here, so without a word a long cached session looks free.
+ */
+export function priceNote(model: string): string | undefined {
+  const match = matchModel(model);
+  if (match?.exact) return undefined;
+  const rate = match
+    ? `Not in the rate table: priced at the rate of ${match.key}, the closest listed name.`
+    : "Unknown model: estimated at $3 in and $15 out per million tokens. Its cache reads are counted as $0, and so are most cache writes.";
+  return `${rate} Check the provider's rate before you trust this total.`;
+}
+
+/** The note for each of these models that needs one. */
+export function priceNotes(models: Iterable<string>): Record<string, string> {
+  const notes: Record<string, string> = Object.create(null); // see getCostByModel
+  for (const model of models) {
+    const note = priceNote(model);
+    if (note) notes[model] = note;
+  }
+  return notes;
+}
+
 export function calculateCost(
   model: string,
   inputTokens: number,

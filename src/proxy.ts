@@ -3,6 +3,15 @@ import type { CostTracker } from "./tracker.js";
 import { renderDashboard } from "./dashboard.js";
 import { matchModel } from "./pricing.js";
 
+// A token count from a reply; one that is left out is 0. A provider can send any JSON where a number belongs. A count
+// that cannot be read would make the total NaN for the rest of the run, and an alert never fires on NaN, so it throws
+// and the reply counts as not priced.
+function toCount(value: unknown): number {
+  const count = typeof value === "string" && value.trim() ? Number(value) : (value ?? 0);
+  if (typeof count !== "number" || !Number.isFinite(count) || count < 0) throw new Error("unreadable token count");
+  return count;
+}
+
 // Extract token usage from Anthropic API response
 function parseAnthropicResponse(body: Record<string, unknown>): {
   model: string;
@@ -18,15 +27,16 @@ function parseAnthropicResponse(body: Record<string, unknown>): {
   if (!usage) return null;
 
   return {
-    model: (body.model as string) ?? "unknown",
-    inputTokens: usage.input_tokens ?? 0,
-    outputTokens: usage.output_tokens ?? 0,
-    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+    model: typeof body.model === "string" ? body.model : "unknown",
+    inputTokens: toCount(usage.input_tokens),
+    outputTokens: toCount(usage.output_tokens),
+    cacheReadTokens: toCount(usage.cache_read_input_tokens),
+    cacheWriteTokens: toCount(usage.cache_creation_input_tokens),
     // The part of the cache writes kept for one hour, which costs more.
-    cacheWrite1hTokens:
+    cacheWrite1hTokens: toCount(
       (usage.cache_creation as unknown as { ephemeral_1h_input_tokens?: number } | null | undefined)
-        ?.ephemeral_1h_input_tokens ?? 0,
+        ?.ephemeral_1h_input_tokens,
+    ),
   };
 }
 
@@ -51,10 +61,9 @@ function parseOpenAIResponse(body: Record<string, unknown>): {
     | undefined;
   if (!usage) return null;
 
-  const model = (body.model as string) ?? "unknown";
-  const promptTokens = usage.prompt_tokens ?? usage.input_tokens ?? 0;
-  const cachedTokens =
-    (usage.prompt_tokens_details ?? usage.input_tokens_details)?.cached_tokens ?? 0;
+  const model = typeof body.model === "string" ? body.model : "unknown";
+  const promptTokens = toCount(usage.prompt_tokens ?? usage.input_tokens);
+  const cachedTokens = toCount((usage.prompt_tokens_details ?? usage.input_tokens_details)?.cached_tokens);
 
   return {
     model,
@@ -63,7 +72,7 @@ function parseOpenAIResponse(body: Record<string, unknown>): {
     inputTokens: matchModel(model)
       ? Math.max(0, promptTokens - cachedTokens)
       : promptTokens,
-    outputTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
+    outputTokens: toCount(usage.completion_tokens ?? usage.output_tokens),
     cacheReadTokens: cachedTokens,
     cacheWriteTokens: 0,
   };
@@ -73,6 +82,8 @@ function parseOpenAIResponse(body: Record<string, unknown>): {
 // prompt_tokens. A gateway or a Bearer token then still prices correctly.
 function parseUsage(body: Record<string, unknown>): ReturnType<typeof parseAnthropicResponse> {
   const block = body.usage as Record<string, unknown> | undefined;
+  // A block without a token count, such as a transcription's (it counts seconds), is not a call that cost $0.
+  if (!["input_tokens", "output_tokens", "prompt_tokens", "completion_tokens"].some((name) => block?.[name] != null)) return null;
   // OpenAI's Responses API also says input_tokens, but only OpenAI sends input_tokens_details.
   return block && "input_tokens" in block && !("input_tokens_details" in block)
     ? parseAnthropicResponse(body)
@@ -138,6 +149,7 @@ export function createProxy(
       status: "ok",
       totalCost: tracker.getTotalCost(),
       totalCalls: tracker.getTotalCalls(),
+      warnings: tracker.getWarnings(),
     });
   });
 
@@ -152,6 +164,7 @@ export function createProxy(
     res.json({
       totalCost: tracker.getTotalCost(),
       totalCalls: tracker.getTotalCalls(),
+      warnings: tracker.getWarnings(),
       costByModel: tracker.getCostByModel(),
       costByProvider: tracker.getCostByProvider(),
       costPerMinute: tracker.getRunningCostPerMinute(),
@@ -240,6 +253,7 @@ export function createProxy(
       const durationMs = Date.now() - startTime;
 
       // Try to parse and record usage
+      let counted = false;
       try {
         const reply = streamed ? null : (JSON.parse(responseBody) as Record<string, unknown>);
         const usage = reply ? parseUsage(reply) : parseStreamedResponse(responseBody);
@@ -248,6 +262,8 @@ export function createProxy(
         const id = reply ? reply.id : /"id":\s*"([^"]+)"/.exec(responseBody)?.[1];
         const repeated = req.method === "GET" && typeof id === "string" && pricedIds.has(id);
         if (usage && typeof id === "string" && usage.inputTokens + usage.outputTokens > 0) pricedIds.add(id);
+        // A background reply is still being made: it is priced when the app reads it.
+        counted = usage !== null || reply?.status === "queued" || reply?.status === "in_progress";
 
         if (usage && !repeated) {
           tracker.recordCall({
@@ -257,7 +273,12 @@ export function createProxy(
           });
         }
       } catch {
-        // Response isn't JSON or doesn't have usage — that's fine
+        // Response isn't JSON, or a count in it cannot be read: named below
+      }
+      // The provider may charge for a reply without usage too, so the screens must not show a total that looks whole.
+      // Counting tokens is free, and coding agents ask for it all the time.
+      if (!counted && req.method === "POST" && upstream.ok && !/count_?tokens$/i.test(req.path)) {
+        tracker.recordUnpriced(req.path);
       }
 
       if (dropped) throw dropped; // the catch below warns and ends the reply
