@@ -116,6 +116,17 @@ export function createProxy(
   port: number,
 ): express.Express {
   const app = express();
+  // The proxy passes on the app's keys and shows what was spent, so it answers only this machine. A website can point
+  // its own name at 127.0.0.1 (another Host) or send calls from an open tab (another Origin or Sec-Fetch-Site, which
+  // apps and scripts do not send). It may link to the dashboard, nothing more.
+  app.use((req, res, next) => {
+    const { host = "", origin, "sec-fetch-site": site = "none" } = req.headers;
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+    const foreign = (origin !== undefined && origin !== `http://${host}`) || (site !== "same-origin" && site !== "none");
+    const opensPage = req.path === "/dashboard" && (req.method === "GET" || req.method === "HEAD");
+    if (local && (opensPage || !foreign)) next();
+    else res.status(403).json({ error: "Forbidden", details: "agentmoney answers only apps on this machine" });
+  });
   // Ids of the replies already priced, so reading one back is not charged again.
   const pricedIds = new Set<string>();
   // Keep every body as the bytes the app sent, whatever its type: a file upload must reach the provider unchanged.
@@ -191,6 +202,8 @@ export function createProxy(
       for (const [key, value] of upstream.headers.entries()) {
         if (key === "transfer-encoding" || key === "content-encoding") continue;
         if (streamed && key === "content-length") continue;
+        // The provider lets any website read its replies. This proxy lets none.
+        if (key === "access-control-allow-origin") continue;
         res.setHeader(key, value);
       }
 

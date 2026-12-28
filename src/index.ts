@@ -76,7 +76,12 @@ program
       return call;
     };
 
-    app.listen(parseInt(opts.port), () => {
+    // Listen on this machine only, or anyone on the same network could read the spend and use the proxy. An app on
+    // Node 18 looks for "localhost" at ::1 and nowhere else, so listen there too.
+    app.listen(parseInt(opts.port), "::1").on("error", () => {
+      // Intentionally silent: a machine without IPv6 has no ::1, and needs none.
+    });
+    app.listen(parseInt(opts.port), "127.0.0.1", () => {
       console.log();
       console.log(chalk.cyan.bold("agentmoney proxy") + chalk.dim(" running"));
       console.log();
