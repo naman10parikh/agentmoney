@@ -5,7 +5,7 @@ import chalk from "chalk";
 import { CostTracker } from "./tracker.js";
 import { createProxy } from "./proxy.js";
 import { printDashboard, printSummary, printJson } from "./reporter.js";
-import { logCall, reportDates, writeReport, writeMarkdownReport } from "./logger.js";
+import { logCall, logUnpriced, reportDates, writeReport, writeMarkdownReport } from "./logger.js";
 import { hasLoggedCalls } from "./logger.js";
 import { calculateCost, detectProvider, listModels, priceNote, priceNotes } from "./pricing.js";
 import { adminKeyFromEnv, fetchAnthropicUsage, printUsageReport } from "./anthropic-usage.js";
@@ -74,6 +74,11 @@ program
       const call = origRecord(params);
       logCall(call);
       return call;
+    };
+    const origUnpriced = tracker.recordUnpriced.bind(tracker);
+    tracker.recordUnpriced = (endpoint) => {
+      origUnpriced(endpoint);
+      logUnpriced(endpoint, tracker.getCurrentSession()?.id ?? "");
     };
 
     // Listen on this machine only, or anyone on the same network could read the spend and use the proxy. An app on

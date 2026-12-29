@@ -16,6 +16,13 @@ export function logCall(call: ApiCall): void {
   appendFileSync(`${LOG_DIR}/calls.jsonl`, line);
 }
 
+/** A reply that could not be priced. Logged too, so a later run on the same day and the session-start hook still say so. */
+export function logUnpriced(endpoint: string, sessionId: string): void {
+  ensureLogDir();
+  const line = JSON.stringify({ timestamp: new Date().toISOString(), endpoint, sessionId, unpriced: true }) + "\n";
+  appendFileSync(`${LOG_DIR}/calls.jsonl`, line);
+}
+
 /** Whether the proxy logged a real call on this UTC date. */
 export function hasLoggedCalls(date: string): boolean {
   const logPath = `${LOG_DIR}/calls.jsonl`;
@@ -49,13 +56,15 @@ function withOtherRuns(current: CostTracker, date: string): CostTracker {
   const own = new Set(current.getAllSessions().map((s) => s.id));
   const day = new CostTracker();
   for (const line of logged.split("\n")) {
-    let call: ApiCall;
+    let call: ApiCall & { unpriced?: boolean };
     try {
-      call = JSON.parse(line) as ApiCall;
+      call = JSON.parse(line) as ApiCall & { unpriced?: boolean };
     } catch {
       continue; // a blank or cut line should not hide the rest
     }
-    if (!call?.timestamp?.startsWith(date) || typeof call.totalCost !== "number" || own.has(call.sessionId)) continue;
+    if (!call?.timestamp?.startsWith(date) || own.has(call.sessionId)) continue;
+    if (call.unpriced) day.recordUnpriced(call.endpoint);
+    if (typeof call.totalCost !== "number") continue;
     let session = day.getAllSessions().find((s) => s.id === call.sessionId);
     if (!session) {
       session = day.startSession(call.sessionId);
@@ -76,7 +85,10 @@ function withOtherRuns(current: CostTracker, date: string): CostTracker {
 
 // What this run knows (alerts, replies it could not price) and the notes for every model of the day.
 const dayWarnings = (current: CostTracker, day: CostTracker): string[] => [
-  ...new Set([...current.getWarnings(), ...day.getWarnings()]),
+  ...new Set([
+    ...current.getWarnings(),
+    ...day.getWarnings().map((w) => (w.includes("carried no token count") ? `Other runs on this day: ${w}` : w)),
+  ]),
 ];
 
 export function writeReport(current: CostTracker, date = today()): string {

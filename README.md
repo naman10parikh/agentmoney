@@ -209,7 +209,7 @@ Stop the proxy with Ctrl+C and it prints a summary and writes the day's reports.
 
 agentmoney writes to `.agentmoney/` in the folder it runs in:
 
-- `calls.jsonl`: every call the proxy saw, one JSON line each (model, tokens, cost, duration, endpoint, session)
+- `calls.jsonl`: every call the proxy saw, one JSON line each (model, tokens, cost, duration, endpoint, session); a reply that could not be priced has `unpriced: true` and no cost
 - `report-YYYY-MM-DD.json`: the day's cost report as data
 - `report-YYYY-MM-DD.md`: the same report in Markdown, ready to share
 
