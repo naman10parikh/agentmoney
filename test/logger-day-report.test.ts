@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CostTracker } from "../src/tracker.js";
-import { logCall, writeMarkdownReport, writeReport } from "../src/logger.js";
+import { logCall, logUnpriced, writeMarkdownReport, writeReport } from "../src/logger.js";
 
 describe("the daily report", () => {
   const home = process.cwd();
@@ -38,5 +38,11 @@ describe("the daily report", () => {
     expect(report.totalCost).toBeCloseTo(first.cost + second.cost, 10);
     expect(report.sessions.map((s) => s.id)).toEqual(["morning", "afternoon"]);
     expect(readFileSync(writeMarkdownReport(second.tracker), "utf8")).toContain("| Total calls | 2 |");
+  });
+
+  it("still says what an earlier run could not price", () => {
+    logUnpriced("/v1/chat/completions", "morning");
+    const path = writeReport(run("afternoon", 10_000).tracker);
+    expect(readFileSync(path, "utf8")).toContain("Other runs on this day: 1 reply carried no token count");
   });
 });

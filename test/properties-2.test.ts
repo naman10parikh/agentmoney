@@ -130,6 +130,20 @@ it("counting tokens is free and a background reply is priced when it is read, so
   expect(await send(proxy, "GET", "/costs")).not.toContain("carried no token count");
 });
 
+it("a job without usage, counts that are all 0 and a stream that is cut off are named as not priced", async () => {
+  const start = { type: "message_start", message: { id: "m", model: "claude-opus-4-6", usage: { input_tokens: 25, output_tokens: 1 } } };
+  for (const [text, type] of [
+    [JSON.stringify({ id: "video_1", model: "sora-2", status: "queued" }), "application/json"],
+    [JSON.stringify({ id: "c1", model: "gpt-4o", usage: { prompt_tokens: 0, completion_tokens: 0 } }), "application/json"],
+    [`data: ${JSON.stringify(start)}\n\n`, "text/event-stream"],
+  ]) {
+    vi.stubGlobal("fetch", async () => new Response(text, { headers: { "content-type": type } }));
+    const proxy = proxyFor(new CostTracker());
+    await send(proxy, "POST", "/v1/messages");
+    expect(await send(proxy, "GET", "/costs")).toContain("1 reply carried no token count");
+  }
+});
+
 it("the budget gate passes only a total that is within the budget that was typed", () => {
   // The gate is a script, so it runs here as a function whose files, arguments and exit are stand-ins.
   const source = readFileSync("scripts/cost-watch.mjs", "utf8").replace(/^(#!|import ).*$/gm, "");

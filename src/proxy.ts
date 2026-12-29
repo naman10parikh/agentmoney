@@ -85,9 +85,11 @@ function parseUsage(body: Record<string, unknown>): ReturnType<typeof parseAnthr
   // A block without a token count, such as a transcription's (it counts seconds), is not a call that cost $0.
   if (!["input_tokens", "output_tokens", "prompt_tokens", "completion_tokens"].some((name) => block?.[name] != null)) return null;
   // OpenAI's Responses API also says input_tokens, but only OpenAI sends input_tokens_details.
-  return block && "input_tokens" in block && !("input_tokens_details" in block)
+  const found = block && "input_tokens" in block && !("input_tokens_details" in block)
     ? parseAnthropicResponse(body)
     : parseOpenAIResponse(body);
+  // Counts that are all 0, as some gateways send them, price nothing.
+  return found && found.inputTokens + found.outputTokens + found.cacheReadTokens + found.cacheWriteTokens > 0 ? found : null;
 }
 
 // A streamed reply (server-sent events) carries its usage in its events. Anthropic sends the model and the input
@@ -262,8 +264,12 @@ export function createProxy(
         const id = reply ? reply.id : /"id":\s*"([^"]+)"/.exec(responseBody)?.[1];
         const repeated = req.method === "GET" && typeof id === "string" && pricedIds.has(id);
         if (usage && typeof id === "string" && usage.inputTokens + usage.outputTokens > 0) pricedIds.add(id);
-        // A background reply is still being made: it is priced when the app reads it.
-        counted = usage !== null || reply?.status === "queued" || reply?.status === "in_progress";
+        // An Anthropic stream that ends before its message_delta told only the first output token.
+        const cutOff = streamed && responseBody.includes('"message_start"') && !/"type":\s*"message_delta"/.test(responseBody);
+        // A background reply is still being made: it is priced when the app reads it. It says so with a usage of null. A
+        // video or an image job has no usage at all, and never gets one.
+        const waiting = reply !== null && "usage" in reply && (reply.status === "queued" || reply.status === "in_progress");
+        counted = (usage !== null && !cutOff) || waiting;
 
         if (usage && !repeated) {
           tracker.recordCall({
