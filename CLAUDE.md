@@ -11,7 +11,7 @@ Code.
   Read, Edit, Write, Bash, Grep and NotebookEdit runs `.claude/hooks/protect-secrets.cjs`, which keeps `.env` files
   and keys out of the session.
 - **MCP** (`.mcp.json`): only agentmoney's own server, `agentmoney-mcp`. The inherited development servers (GitHub,
-  Context7 and an Obsidian vault over `brain/`) need a token or a relative path, so they live in
+  Context7 and an Obsidian vault over `brain/`) are only for work on this repository, so they live in
   `.mcp.dev.json`. Load them with `claude --mcp-config .mcp.dev.json`.
 
 ## The plugin
