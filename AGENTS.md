@@ -6,7 +6,7 @@
 ## What it does
 
 agentmoney tells you what your AI costs. It prices one call or a whole session from a cited rate table for Claude,
-OpenAI and Gemini models, runs a local proxy that records the real token usage of every call your app makes, reads
+OpenAI and Gemini models, runs a local proxy that records the real token usage in Anthropic- and OpenAI-style replies (not Gemini's own format), reads
 the Anthropic Usage API for what was actually spent, and writes daily JSON and Markdown reports to `.agentmoney/`.
 Its agent employee is **Ledger** ([identity/SOUL.md](identity/SOUL.md)), whose job is **observability**: every
 token, every cent.
@@ -27,7 +27,7 @@ token, every cent.
 | `agentmoney memory-search "<query>" [--json]` | BM25 search over the memory and docs of the folder you run it in |
 | `agentmoney --help` · `agentmoney --version` | help and version |
 
-The proxy appends every call to `.agentmoney/calls.jsonl`; `demo` and the proxy write
+The proxy appends every call to `.agentmoney/calls.jsonl`; `demo` and the proxy (when it stops) write
 `.agentmoney/report-YYYY-MM-DD.json` and `.md` in the folder they run in.
 
 **MCP server** (`agentmoney-mcp`, stdio, 1 tool): `cost_query` prices one call (model, input and output tokens,
@@ -50,7 +50,7 @@ agent is told the total spend, today's spend and the top models. Silent otherwis
 - Model names match exactly first, then by prefix (a date suffix such as `-20260301`), then by containment (a
   provider prefix such as `anthropic/`), longest name first.
 - An unknown model is estimated at $3 in and $15 out per million tokens, and never raises an error. Its cache tokens
-  are counted as $0 (only `usage` charges its one-hour cache writes, at $6).
+  are counted as $0, except one-hour writes in `usage` ($6) and OpenAI-style replies in the proxy ($3).
 - A newer model can match an older, shorter name: `claude-opus-4-8` takes the `claude-opus-4` rate of $15 and $75.
 - Both get a note (`priceNote` in `src/pricing.ts`) wherever the price is shown: `note` in `calc`, `estimate`, `usage`,
   `cost_query` (which also answers `known: false`) and `calls.jsonl`, `notes` in `sandbox-run`, and `warnings` in
@@ -98,7 +98,7 @@ src/                  # The product: a Node CLI (TypeScript, ESM)
   mcp-server.ts       #   the MCP server (cost_query), plain JSON-RPC over stdio
   sandbox-runner.ts   #   boots an E2B microVM and prices a call log inside it
   sandbox-pricer.ts   #   builds the self-contained program the sandbox runs, from the host rate table
-  memory-search.ts    #   BM25 index over brain/, memory/, docs/ and the root docs
+  memory-search.ts    #   BM25 index over brain/, memory/, docs/, identity/, rules and the root docs
   types.ts            #   shared types
 test/                 # vitest suites (pricing, tracker, proxy, usage, sandbox pricer, memory search)
 eval/                 # surfaces.py, golden.sh, stub-usage.mjs, run.sh (`pnpm eval`)

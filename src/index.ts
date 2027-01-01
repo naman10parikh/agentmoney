@@ -238,6 +238,9 @@ program
       chalk.dim(`  ${"─".repeat(35)} ${"─".repeat(10)} ${"─".repeat(10)}`),
     );
 
+    // A rate can have more than two decimals, such as $0.075.
+    const rate = (usd: number) =>
+      usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
     for (const model of models) {
       const cost = calculateCost(model, 1_000_000, 1_000_000);
       const provider = detectProvider(model);
@@ -248,7 +251,7 @@ program
             ? chalk.green
             : chalk.blue;
       console.log(
-        `  ${color(model.padEnd(35))} $${cost.inputCost.toFixed(2).padStart(9)} $${cost.outputCost.toFixed(2).padStart(9)}`,
+        `  ${color(model.padEnd(35))} $${rate(cost.inputCost).padStart(9)} $${rate(cost.outputCost).padStart(9)}`,
       );
     }
 
